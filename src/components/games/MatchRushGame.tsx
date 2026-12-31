@@ -10,9 +10,9 @@ import { shuffleArray } from '../../utils/textCompare';
 import { SessionHeader } from '../common/SessionHeader';
 import { SessionSummary } from '../common/SessionSummary';
 
-const TOTAL_WAVES = 3;
+const TOTAL_WAVES = 4;
 const PAIRS_PER_WAVE = 5;
-const INITIAL_SECONDS = 65;
+const INITIAL_SECONDS = 85;
 
 interface WaveState {
   leftItems: VocabItem[];
@@ -40,6 +40,7 @@ export function MatchRushGame() {
     getLevelForMode,
     selectedTheme,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -51,31 +52,45 @@ export function MatchRushGame() {
   const activeLevel = getLevelForMode('match_rush');
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
 
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
+  const createRound = useCallback(
+    (
+      history: typeof progress.questionHistory,
+      sessionCounter: number,
+      excludeIds: readonly string[]
+    ) => {
+      const pool = selectFilteredItems(
+        VOCAB_DATA,
+        activeLevel,
+        selectedTheme,
+        TOTAL_WAVES * PAIRS_PER_WAVE,
+        {
+          history,
+          sessionCounter,
+          excludeIds,
+          maxReinforce: 1,
+        }
+      );
+      return {
+        roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        itemIds: pool.map((i) => i.id),
+        waves: buildWaves(pool),
+      };
+    },
+    [activeLevel, selectedTheme]
+  );
 
-  const [sessionSeed, setSessionSeed] = useState(0);
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
 
-  const waves = useMemo(() => {
-    void sessionSeed;
-    const pool = selectFilteredItems(
-      VOCAB_DATA,
-      activeLevel,
-      selectedTheme,
-      TOTAL_WAVES * PAIRS_PER_WAVE,
-      {
-        history: historyRef.current,
-        sessionCounter: sessionCounterRef.current,
-        excludeIds: lastRoundIdsRef.current,
-        maxReinforce: 2,
-      }
-    );
-    lastRoundIdsRef.current = pool.map((i) => i.id);
-    return buildWaves(pool);
-  }, [activeLevel, selectedTheme, sessionSeed]);
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const waves = round.waves;
 
   const totalPairs = useMemo(
     () => waves.reduce((sum, w) => sum + w.leftItems.length, 0),
@@ -151,7 +166,9 @@ export function MatchRushGame() {
   }, []);
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setWaveIdx(0);
     setMatchedIds([]);
     setSelectedLeftId(null);
@@ -217,7 +234,7 @@ export function MatchRushGame() {
           window.setTimeout(() => {
             setWaveIdx((w) => w + 1);
             setMatchedIds([]);
-            setSecondsLeft((s) => s + 8);
+            setSecondsLeft((s) => s + 10);
           }, 520);
         } else {
           window.setTimeout(() => {

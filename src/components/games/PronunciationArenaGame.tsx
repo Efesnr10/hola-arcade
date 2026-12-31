@@ -28,7 +28,7 @@ import { evaluatePronunciation } from '../../utils/textCompare';
 import { SessionHeader } from '../common/SessionHeader';
 import { SessionSummary } from '../common/SessionSummary';
 
-const QUESTIONS_PER_SESSION = 6;
+const QUESTIONS_PER_SESSION = 10;
 
 export function PronunciationArenaGame() {
   const {
@@ -37,6 +37,7 @@ export function PronunciationArenaGame() {
     getLevelForMode,
     selectedTheme,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -48,16 +49,11 @@ export function PronunciationArenaGame() {
   const activeLevel = getLevelForMode('pronunciation_arena');
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
 
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
-
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const { questions, reinforcedIds } = useMemo(() => {
-    void sessionSeed;
-    const hist = historyRef.current;
+  const createRound = (
+    hist: typeof progress.questionHistory,
+    sessionCounter: number,
+    excludeIds: readonly string[]
+  ) => {
     const picked = selectFilteredItems(
       SPEAKING_DATA,
       activeLevel,
@@ -65,14 +61,33 @@ export function PronunciationArenaGame() {
       QUESTIONS_PER_SESSION,
       {
         history: hist,
-        sessionCounter: sessionCounterRef.current,
-        excludeIds: lastRoundIdsRef.current,
+        sessionCounter,
+        excludeIds,
       }
     );
-    lastRoundIdsRef.current = picked.map((i) => i.id);
-    const rIds = new Set(picked.filter((i) => (hist[i.id]?.seenCount ?? 0) > 0).map((i) => i.id));
-    return { questions: picked, reinforcedIds: rIds };
-  }, [activeLevel, selectedTheme, sessionSeed]);
+    const rIds = new Set(
+      picked.filter((i) => hist[i.id]?.lastCorrect === false).map((i) => i.id)
+    );
+    return {
+      roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemIds: picked.map((i) => i.id),
+      questions: picked,
+      reinforcedIds: rIds,
+    };
+  };
+
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const { questions, reinforcedIds } = round;
 
   const sttSupported = useMemo(() => isSttSupported(), []);
   const inIframe = useMemo(() => isRunningInIframe(), []);
@@ -243,25 +258,28 @@ export function PronunciationArenaGame() {
       setTypedText('');
       setScoredCurrent(false);
     } else {
+      const starBonus = correctCount >= 7 ? 25 : 0;
       completeSession('pronunciation_arena', {
-        score: sessionXp,
-        bonusXp: correctCount >= 4 ? 20 : 0,
+        score: sessionXp + starBonus,
+        bonusXp: starBonus,
       });
       setSummary({
         mode: 'pronunciation_arena',
         modeTitleTr: 'Mikrofon Sende',
-        earnedXp: sessionXp + (correctCount >= 4 ? 20 : 0),
+        earnedXp: sessionXp + starBonus,
         correctCount,
         totalCount: questions.length,
         bestCombo,
         newMistakesCount: mistakeCount,
-        bonusLabel: correctCount >= 4 ? 'Telaffuz Yıldızı Bonusu: +20 XP!' : undefined,
+        bonusLabel: starBonus > 0 ? 'Telaffuz Yıldızı Bonusu: +25 XP!' : undefined,
       });
     }
   };
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setIndex(0);
     setEvaluation(null);
     setInterimText('');

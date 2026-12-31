@@ -9,7 +9,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../../context/GameContext';
 import { GRAMMAR_DATA, THEME_LABELS } from '../../data';
 import type { GrammarItem, SessionResult } from '../../types/game';
@@ -20,7 +20,7 @@ import { normalizeStrictAccents, shuffleArray } from '../../utils/textCompare';
 import { SessionHeader } from '../common/SessionHeader';
 import { SessionSummary } from '../common/SessionSummary';
 
-const QUESTIONS_PER_SESSION = 8;
+const QUESTIONS_PER_SESSION = 12;
 const DUEL_SPEED_SECONDS = 15;
 
 interface TokenChip {
@@ -42,6 +42,7 @@ export function GrammarLabGame() {
     getLevelForMode,
     selectedTheme,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -53,17 +54,11 @@ export function GrammarLabGame() {
   const activeLevel = getLevelForMode('grammar_lab');
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
 
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
-
-  const [sessionSeed, setSessionSeed] = useState(0);
-
-  const questions: PreparedGrammarQuestion[] = useMemo(() => {
-    void sessionSeed;
-    const hist = historyRef.current;
+  const createRound = (
+    hist: typeof progress.questionHistory,
+    sessionCounter: number,
+    excludeIds: readonly string[]
+  ) => {
     const picked = selectBalancedBySubtype(
       GRAMMAR_DATA,
       activeLevel,
@@ -73,13 +68,12 @@ export function GrammarLabGame() {
       'rule_duel',
       {
         history: hist,
-        sessionCounter: sessionCounterRef.current,
-        excludeIds: lastRoundIdsRef.current,
+        sessionCounter,
+        excludeIds,
       }
     );
-    lastRoundIdsRef.current = picked.map((i) => i.id);
 
-    return picked.map((item) => {
+    const prepared: PreparedGrammarQuestion[] = picked.map((item) => {
       const shuffledOptions = item.options ? shuffleArray(item.options) : [];
       const rawTokens = [
         ...(item.targetTokens ?? []),
@@ -92,10 +86,29 @@ export function GrammarLabGame() {
         item,
         shuffledOptions,
         tokenPool,
-        isReinforcement: (hist[item.id]?.seenCount ?? 0) > 0,
+        isReinforcement: hist[item.id]?.lastCorrect === false,
       };
     });
-  }, [activeLevel, selectedTheme, sessionSeed]);
+
+    return {
+      roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemIds: picked.map((i) => i.id),
+      questions: prepared,
+    };
+  };
+
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const questions = round.questions;
 
   const [index, setIndex] = useState(0);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
@@ -232,7 +245,9 @@ export function GrammarLabGame() {
   };
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setIndex(0);
     setSelectedChoice(null);
     setPlacedTokens([]);

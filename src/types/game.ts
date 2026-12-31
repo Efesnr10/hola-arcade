@@ -18,7 +18,10 @@ export type ActiveView =
   | GameModeId
   | 'daily_mix'
   | 'mistake_notebook'
-  | 'placement_exam';
+  | 'placement_exam'
+  | 'malaga_chat'
+  | 'reading_lab'
+  | 'course_path';
 
 export interface SkillProfile {
   completedAt: number;
@@ -195,6 +198,11 @@ export interface UserProgress {
   /** Anti-repeat & spaced-reinforcement question history */
   sessionCounter: number;
   questionHistory: Record<string, QuestionHistoryEntry>;
+  /** Progress for Málaga Conversations, Reading Lab, and Duolingo-style Course Path */
+  completedConversationIds: string[];
+  completedReadingIds: string[];
+  completedCourseLessons: string[];
+  endlessMasteryLevel: number;
   unlockedBadges: Record<string, number>;
   mistakes: MistakeItem[];
   bestCombo: number;
@@ -206,7 +214,13 @@ export interface UserProgress {
 }
 
 export interface SessionResult {
-  mode: GameModeId | 'daily_mix' | 'mistake_review';
+  mode:
+    | GameModeId
+    | 'daily_mix'
+    | 'mistake_review'
+    | 'malaga_chat'
+    | 'reading_lab'
+    | 'course_path';
   modeTitleTr: string;
   earnedXp: number;
   correctCount: number;

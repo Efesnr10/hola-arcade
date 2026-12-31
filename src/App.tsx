@@ -9,11 +9,14 @@ import { PlacementExamView } from './components/exam/PlacementExamView';
 import { PlacementWelcomeModal } from './components/exam/PlacementWelcomeModal';
 import { AccentMasterGame } from './components/games/AccentMasterGame';
 import { AudioDetectiveGame } from './components/games/AudioDetectiveGame';
+import { CoursePathView } from './components/games/CoursePathView';
 import { DailyMixGame } from './components/games/DailyMixGame';
 import { GrammarLabGame } from './components/games/GrammarLabGame';
+import { MalagaChatGame } from './components/games/MalagaChatGame';
 import { MatchRushGame } from './components/games/MatchRushGame';
 import { MistakeNotebookView } from './components/games/MistakeNotebookView';
 import { PronunciationArenaGame } from './components/games/PronunciationArenaGame';
+import { ReadingLabGame } from './components/games/ReadingLabGame';
 import { HomeHub } from './components/home/HomeHub';
 import { GameProvider, useGame } from './context/GameContext';
 
@@ -33,6 +36,9 @@ function ArcadeShell() {
       {activeView === 'accent_master' && <AccentMasterGame />}
       {activeView === 'daily_mix' && <DailyMixGame />}
       {activeView === 'mistake_notebook' && <MistakeNotebookView />}
+      {activeView === 'malaga_chat' && <MalagaChatGame />}
+      {activeView === 'reading_lab' && <ReadingLabGame />}
+      {activeView === 'course_path' && <CoursePathView />}
 
       <ConfettiBurst trigger={confettiTrigger} />
       <BadgesModal />

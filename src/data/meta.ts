@@ -226,9 +226,30 @@ export const BADGES: BadgeDef[] = [
   {
     id: 'daily_champion',
     titleTr: 'Günlük Meydan Okuyucu',
-    descriptionTr: '10 soruluk Karışık Günlük Görevi tamamla.',
+    descriptionTr: '12 soruluk Karışık Günlük Görevi tamamla.',
     icon: '🏆',
     accentColor: '#F5B700',
+  },
+  {
+    id: 'malaga_talker',
+    titleTr: 'Málaga Sohbetçisi',
+    descriptionTr: 'Málaga sokaklarında en az 1 canlı sohbeti tamamla.',
+    icon: '🌴',
+    accentColor: '#E85D3F',
+  },
+  {
+    id: 'avid_reader',
+    titleTr: 'İspanyolca Okur',
+    descriptionTr: 'Günlük Okuma Köşesinde en az 1 metni ve sorularını tamamla.',
+    icon: '📖',
+    accentColor: '#14A3A8',
+  },
+  {
+    id: 'academy_grad',
+    titleTr: 'Akademi Yıldızı',
+    descriptionTr: 'İspanyolca Akademi öğrenme yolunda en az 3 ders tamamla.',
+    icon: '🎓',
+    accentColor: '#22A06B',
   },
   {
     id: 'mistake_cleaner',

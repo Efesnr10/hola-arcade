@@ -149,6 +149,10 @@ export function createDefaultProgress(): UserProgress {
     hasSeenPlacementPrompt: false,
     sessionCounter: 0,
     questionHistory: {},
+    completedConversationIds: [],
+    completedReadingIds: [],
+    completedCourseLessons: [],
+    endlessMasteryLevel: 0,
     unlockedBadges: {},
     mistakes: [],
     bestCombo: 0,
@@ -210,6 +214,17 @@ export function loadProgress(): UserProgress {
         ...(parsed.settings ?? {}),
       },
       questionHistory: parsed.questionHistory ?? {},
+      completedConversationIds: Array.isArray(parsed.completedConversationIds)
+        ? parsed.completedConversationIds
+        : [],
+      completedReadingIds: Array.isArray(parsed.completedReadingIds)
+        ? parsed.completedReadingIds
+        : [],
+      completedCourseLessons: Array.isArray(parsed.completedCourseLessons)
+        ? parsed.completedCourseLessons
+        : [],
+      endlessMasteryLevel:
+        typeof parsed.endlessMasteryLevel === 'number' ? parsed.endlessMasteryLevel : 0,
       unlockedBadges: parsed.unlockedBadges ?? {},
       mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : [],
       checkedInDates: Array.isArray(parsed.checkedInDates) ? parsed.checkedInDates : [],
@@ -304,7 +319,14 @@ export function getLevelInfo(totalXp: number): LevelInfo {
 
 export function evaluateNewBadges(
   progress: UserProgress,
-  completedMode?: GameModeId | 'daily_mix' | 'mistake_review' | 'placement_exam'
+  completedMode?:
+    | GameModeId
+    | 'daily_mix'
+    | 'mistake_review'
+    | 'placement_exam'
+    | 'malaga_chat'
+    | 'reading_lab'
+    | 'course_path'
 ): string[] {
   const newlyUnlocked: string[] = [];
   const has = (id: string) => Boolean(progress.unlockedBadges[id]);
@@ -331,6 +353,18 @@ export function evaluateNewBadges(
   check('grammar_architect', progress.modeStats.grammar_lab.correct >= 5);
   check('accent_hunter', progress.modeStats.accent_master.correct >= 5);
   check('daily_champion', progress.dailyMixCompletedDate !== null || completedMode === 'daily_mix');
+  check(
+    'malaga_talker',
+    progress.completedConversationIds.length >= 1 || completedMode === 'malaga_chat'
+  );
+  check(
+    'avid_reader',
+    progress.completedReadingIds.length >= 1 || completedMode === 'reading_lab'
+  );
+  check(
+    'academy_grad',
+    progress.completedCourseLessons.length + progress.endlessMasteryLevel >= 3
+  );
   check('mistake_cleaner', progress.mistakesClearedCount >= 3);
   check('xp_500', progress.xp >= 500);
 

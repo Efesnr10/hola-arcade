@@ -1,11 +1,14 @@
 import {
   ArrowRight,
+  BookOpen,
   BookOpenCheck,
   CalendarDays,
   Check,
   CheckCircle2,
   Flame,
   GraduationCap,
+  MapPin,
+  MessageCircle,
   Play,
   Shield,
   Smartphone,
@@ -15,7 +18,14 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useGame } from '../../context/GameContext';
-import { GAME_MODES, LEVELS, THEMES } from '../../data/meta';
+import {
+  CONVERSATION_SCENARIOS,
+  COURSE_LESSONS,
+  GAME_MODES,
+  LEVELS,
+  READING_PASSAGES,
+  THEMES,
+} from '../../data';
 import { getCurrentWeekStreakDays, getLocalDateKey } from '../../utils/storage';
 
 export function HomeHub() {
@@ -55,12 +65,12 @@ export function HomeHub() {
               ¡Vamos a jugar! · {levelInfo.titleTr}
             </p>
             <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
-              İspanyolcayı 5 Mini Oyunla Keşfet
+              İspanyolcayı Oyun, Sohbet ve Akademiyle Keşfet
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
-              Sıkıcı testleri unut! Seviye tespit sınavıyla 5 beceride kendi puanını çıkar; hızlı
-              kelime eşleştirme, canlı dinleme, mikrofonla telaffuz, gramer düellosu ve aksanlı
-              yazmada her gün serini büyüt.
+              Sıkıcı testleri unut! 780+ özgün soruluk 5 mini oyun, Málaga sokaklarında canlı
+              sohbet, 15 günlük okuma metni ve sınırsız İspanyolca Akademi dersleriyle her gün
+              tekrara düşmeden ilerle.
             </p>
           </div>
 
@@ -114,7 +124,7 @@ export function HomeHub() {
               Günlük Meydan Okuma
             </h2>
             <p className="mt-2 text-sm font-medium text-[#251A14]/85">
-              5 beceriden rastgele seçilmiş <strong>10 soruluk</strong> karma parkur!{' '}
+              5 beceriden rastgele seçilmiş <strong>12 soruluk</strong> taze karma parkur!{' '}
               {levelMode === 'adaptive' && profile
                 ? 'Her beceri sınav seviyene göre uyarlanır.'
                 : 'Bitirince +50 Bonus XP ve özel rozet kazan.'}
@@ -128,7 +138,7 @@ export function HomeHub() {
             style={{ ['--btn-shadow' as string]: '#0E0907' }}
             className="arcade-btn mt-6 flex w-full items-center justify-between rounded-2xl bg-[#251A14] px-5 py-3.5 text-sm font-extrabold text-white"
           >
-            <span>{isDailyDone ? 'Günlük Görevi Tekrar Oyna' : '10 Soruluk Görevi Başlat'}</span>
+            <span>{isDailyDone ? 'Günlük Görevi Tekrar Oyna' : '12 Soruluk Görevi Başlat'}</span>
             <ArrowRight className="h-5 w-5 text-[#F5B700]" />
           </button>
         </div>
@@ -229,6 +239,173 @@ export function HomeHub() {
               </button>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Featured New Experiences: Academy Path, Málaga Street Chat, Reading Lab */}
+      <section aria-label="Öne Çıkan Öğrenme Alanları" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#E85D3F]">
+              Yeni · Zenginleştirilmiş Pratik Alanları
+            </p>
+            <h2 className="font-display text-2xl font-bold text-[var(--ink-primary)]">
+              Akademi, Málaga Sohbet & Okuma Köşesi
+            </h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* 1. Duolingo-Style Spanish Academy */}
+          <article className="arcade-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-200 hover:-translate-y-1">
+            <div>
+              <div className="flex items-center justify-between bg-gradient-to-r from-[#22A06B] to-[#14A3A8] px-5 py-4 text-white">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-2xl">
+                    🎓
+                  </span>
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/85">
+                      Duolingo Tarzı Yol · A1 → B1 → ∞
+                    </p>
+                    <h3 className="font-display text-lg font-bold">İspanyolca Akademi</h3>
+                  </div>
+                </div>
+                <span className="rounded-xl bg-black/20 px-2.5 py-1 text-[11px] font-extrabold">
+                  {progress.completedCourseLessons.length}/{COURSE_LESSONS.length}
+                </span>
+              </div>
+
+              <div className="p-5 pb-0">
+                <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  Her derste önce net Türkçe <strong>gramer rehberi + sesli kelime kartları</strong>,
+                  sonra karma alıştırmalar! 6 üniteyi geç veya <strong>Sonsuz Ustalık Halkası</strong>{' '}
+                  ile sınırsız ilerle.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-extrabold">
+                  <span className="rounded-lg bg-[#22A06B]/14 px-2.5 py-1 text-[#177A50] dark:text-[#4ADE80]">
+                    18 Temel Ders
+                  </span>
+                  <span className="rounded-lg bg-[#F5B700]/20 px-2.5 py-1 text-[#B45309] dark:text-[#F5B700]">
+                    ♾️ Sonsuz Ustalık: {progress.endlessMasteryLevel}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5">
+              <button
+                id="open-course-path-btn"
+                type="button"
+                onClick={() => setActiveView('course_path')}
+                style={{ ['--btn-shadow' as string]: '#16754D' }}
+                className="arcade-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22A06B] px-4 py-3 text-sm font-extrabold text-white"
+              >
+                <GraduationCap className="h-4 w-4" />
+                <span>Öğrenme Yoluna Gir</span>
+              </button>
+            </div>
+          </article>
+
+          {/* 2. Málaga Street Conversation Practice */}
+          <article className="arcade-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-200 hover:-translate-y-1">
+            <div>
+              <div className="relative h-36 w-full overflow-hidden bg-[#251A14]">
+                <img
+                  src={`${import.meta.env.BASE_URL}images/malaga-sofia.jpg`}
+                  alt="Málaga sokaklarında Sofía ile sohbet"
+                  className="h-full w-full object-cover object-[center_20%]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                <div className="absolute inset-x-4 top-3 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-extrabold text-white backdrop-blur-sm">
+                    <MapPin className="h-3 w-3 text-[#F5B700]" />
+                    <span>Málaga Sokakları</span>
+                  </span>
+                  <span className="rounded-full bg-[#E85D3F] px-2.5 py-1 text-[10px] font-extrabold text-white">
+                    {progress.completedConversationIds.length}/{CONVERSATION_SCENARIOS.length} Sohbet
+                  </span>
+                </div>
+                <div className="absolute inset-x-4 bottom-3 text-white">
+                  <h3 className="font-display text-lg font-bold leading-tight">
+                    Málaga Sokaklarında Sohbet
+                  </h3>
+                </div>
+              </div>
+
+              <div className="p-5 pb-0">
+                <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  Arkasında güneşli Málaga sokaklarıyla <strong>Sofía, Mateo ve Carmen</strong>{' '}
+                  soruları yönetsin; mikrofonla konuşarak veya doğal cevaplarla 12 farklı günlük
+                  diyalog yaşa!
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5">
+              <button
+                id="open-malaga-chat-btn"
+                type="button"
+                onClick={() => setActiveView('malaga_chat')}
+                style={{ ['--btn-shadow' as string]: '#B83C22' }}
+                className="arcade-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E85D3F] px-4 py-3 text-sm font-extrabold text-white"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>Málaga Sohbetini Başlat</span>
+              </button>
+            </div>
+          </article>
+
+          {/* 3. Everyday Spanish Reading Lab */}
+          <article className="arcade-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-200 hover:-translate-y-1">
+            <div>
+              <div className="flex items-center justify-between bg-gradient-to-r from-[#14A3A8] to-[#0D7B7F] px-5 py-4 text-white">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-2xl">
+                    📖
+                  </span>
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/85">
+                      Günlük Metinler · Sesli Okuma
+                    </p>
+                    <h3 className="font-display text-lg font-bold">Günlük Okuma Köşesi</h3>
+                  </div>
+                </div>
+                <span className="rounded-xl bg-black/20 px-2.5 py-1 text-[11px] font-extrabold">
+                  {progress.completedReadingIds.length}/{READING_PASSAGES.length}
+                </span>
+              </div>
+
+              <div className="p-5 pb-0">
+                <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  WhatsApp sohbeti, Málaga kartpostalı, şef röportajı ve kısa öyküler dahil{' '}
+                  <strong>15 özgün metin</strong>. Bilmediğin kelimeye dokun, anlamını & sesini
+                  anında gör!
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-extrabold">
+                  <span className="rounded-lg bg-[#14A3A8]/14 px-2.5 py-1 text-[#0D7B7F] dark:text-[#5EEAD4]">
+                    Tıklanabilir Sözlük
+                  </span>
+                  <span className="rounded-lg bg-[#E85D3F]/14 px-2.5 py-1 text-[#C44226] dark:text-[#FCA5A5]">
+                    60 Anlama Sorusu
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5">
+              <button
+                id="open-reading-lab-btn"
+                type="button"
+                onClick={() => setActiveView('reading_lab')}
+                style={{ ['--btn-shadow' as string]: '#0C7579' }}
+                className="arcade-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#14A3A8] px-4 py-3 text-sm font-extrabold text-white"
+              >
+                <BookOpen className="h-4 w-4" />
+                <span>Okuma Köşesini Aç</span>
+              </button>
+            </div>
+          </article>
         </div>
       </section>
 

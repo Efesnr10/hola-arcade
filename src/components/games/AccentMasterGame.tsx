@@ -8,7 +8,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../../context/GameContext';
 import { SPANISH_SPECIAL_CHARS, THEME_LABELS, WRITING_DATA } from '../../data';
 import type { SessionResult, WritingEvaluation } from '../../types/game';
@@ -19,7 +19,7 @@ import { evaluateWriting } from '../../utils/textCompare';
 import { SessionHeader } from '../common/SessionHeader';
 import { SessionSummary } from '../common/SessionSummary';
 
-const QUESTIONS_PER_SESSION = 8;
+const QUESTIONS_PER_SESSION = 12;
 
 export function AccentMasterGame() {
   const {
@@ -28,6 +28,7 @@ export function AccentMasterGame() {
     getLevelForMode,
     selectedTheme,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -39,16 +40,11 @@ export function AccentMasterGame() {
   const activeLevel = getLevelForMode('accent_master');
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
 
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
-
-  const [sessionSeed, setSessionSeed] = useState(0);
-  const { questions, reinforcedIds } = useMemo(() => {
-    void sessionSeed;
-    const hist = historyRef.current;
+  const createRound = (
+    hist: typeof progress.questionHistory,
+    sessionCounter: number,
+    excludeIds: readonly string[]
+  ) => {
     const picked = selectBalancedBySubtype(
       WRITING_DATA,
       activeLevel,
@@ -58,14 +54,33 @@ export function AccentMasterGame() {
       'dialogue_blank',
       {
         history: hist,
-        sessionCounter: sessionCounterRef.current,
-        excludeIds: lastRoundIdsRef.current,
+        sessionCounter,
+        excludeIds,
       }
     );
-    lastRoundIdsRef.current = picked.map((i) => i.id);
-    const rIds = new Set(picked.filter((i) => (hist[i.id]?.seenCount ?? 0) > 0).map((i) => i.id));
-    return { questions: picked, reinforcedIds: rIds };
-  }, [activeLevel, selectedTheme, sessionSeed]);
+    const rIds = new Set(
+      picked.filter((i) => hist[i.id]?.lastCorrect === false).map((i) => i.id)
+    );
+    return {
+      roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemIds: picked.map((i) => i.id),
+      questions: picked,
+      reinforcedIds: rIds,
+    };
+  };
+
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const { questions, reinforcedIds } = round;
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -196,7 +211,9 @@ export function AccentMasterGame() {
   };
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setIndex(0);
     setAnswerText('');
     setShowHint(false);

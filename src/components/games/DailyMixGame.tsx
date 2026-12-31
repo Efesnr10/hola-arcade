@@ -82,6 +82,7 @@ export function DailyMixGame() {
     levelMode,
     selectedTheme,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -91,28 +92,40 @@ export function DailyMixGame() {
   } = useGame();
 
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
 
-  const [sessionSeed, setSessionSeed] = useState(0);
-
-  const questions = useMemo(() => {
-    void sessionSeed;
+  const createRound = (
+    hist: typeof progress.questionHistory,
+    sessionCounter: number,
+    excludeIds: readonly string[]
+  ) => {
     const levelArg =
       isAdaptive && progress.skillProfile
         ? progress.skillProfile.levels
         : selectedLevel;
     const picked = buildDailyMixQuestions(levelArg, selectedTheme, {
-      history: historyRef.current,
-      sessionCounter: sessionCounterRef.current,
-      excludeIds: lastRoundIdsRef.current,
+      history: hist,
+      sessionCounter,
+      excludeIds,
     });
-    lastRoundIdsRef.current = picked.map((q) => q.item.id);
-    return picked;
-  }, [isAdaptive, progress.skillProfile, selectedLevel, selectedTheme, sessionSeed]);
+    return {
+      roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemIds: picked.map((q) => q.item.id),
+      questions: picked,
+    };
+  };
+
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const questions = round.questions;
 
   const preparedMeta = useMemo(() => {
     return questions.map((q) => {
@@ -443,7 +456,9 @@ export function DailyMixGame() {
   };
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setIndex(0);
     setSelectedOpt(null);
     setPlacedTokens([]);
@@ -480,7 +495,7 @@ export function DailyMixGame() {
         title="Karışık Günlük Görev"
         subtitle={`${
           isAdaptive ? '🎯 Kişisel Sınav Seviyelerine Göre' : `Seviye ${selectedLevel}`
-        } · 5 Beceriden 10 Soruluk Karma Parkur`}
+        } · 5 Beceriden 12 Soruluk Karma Parkur`}
         current={index + (answered ? 1 : 0)}
         total={questions.length}
         combo={combo}

@@ -30,16 +30,21 @@ export interface SmartSelectionOptions {
   sessionCounter?: number;
   /** Exclude IDs from the immediately previous run when pressing Replay */
   excludeIds?: readonly string[];
-  /** Max number of spaced-reinforcement items to sprinkle into a round (default: 1-2) */
+  /**
+   * Max number of previously-missed reinforcement items (`lastCorrect === false`)
+   * to sprinkle into a round while unseen questions still exist (default: 1 for >= 8 Qs).
+   * Previously-correct items NEVER repeat while unseen items remain in the pool!
+   */
   maxReinforce?: number;
 }
 
 /**
- * Ranks and picks items with strong anti-repeat protection and light spaced reinforcement:
- * 1. Brand-new unseen items fill ~80-90% of every round.
- * 2. Up to 1-2 older/previously-missed items are sprinkled in as "Pekiştirme" (reinforcement).
- * 3. Once all items in a level have been seen, items rotate strictly by least-recently-seen first,
- *    avoiding anything from the immediately preceding round!
+ * Strict unseen-first anti-repeat selector:
+ * 1. Exhausts ALL brand-new unseen items first before any previously-correct question ever repeats.
+ * 2. Sprinkles at most 1 previously-missed (`lastCorrect === false`) item from >= 2 sessions ago
+ *    for gentle spaced reinforcement — never repeating recent or already-mastered items early.
+ * 3. Only after the full pool (52 unique items/level) has been seen does it rotate strictly
+ *    least-recently-seen first with a >= 3-session cooldown and zero back-to-back repeats.
  */
 function pickSmartFromPool<T extends { id: string }>(
   pool: readonly T[],
@@ -51,9 +56,10 @@ function pickSmartFromPool<T extends { id: string }>(
   const excludeSet = new Set(opts.excludeIds ?? []);
 
   const unseen: T[] = [];
-  const reinforceCandidates: T[] = [];
-  const olderSeen: T[] = [];
-  const veryRecent: T[] = [];
+  const missedReinforce: T[] = [];
+  const cooledDownSeen: T[] = [];
+  const recentSeen: T[] = [];
+  const immediatelyPrevious: T[] = [];
 
   for (const item of pool) {
     const entry = history[item.id];
@@ -65,42 +71,46 @@ function pickSmartFromPool<T extends { id: string }>(
     }
 
     if (inLastRound) {
-      veryRecent.push(item);
+      immediatelyPrevious.push(item);
       continue;
     }
 
     const sessionsAgo = Math.max(0, sessionCounter - entry.lastSession);
-    if (!entry.lastCorrect || sessionsAgo >= 2) {
-      reinforceCandidates.push(item);
+    if (!entry.lastCorrect && sessionsAgo >= 2) {
+      missedReinforce.push(item);
+    } else if (sessionsAgo >= 3) {
+      cooledDownSeen.push(item);
     } else {
-      olderSeen.push(item);
+      recentSeen.push(item);
     }
   }
 
   const shuffledUnseen = shuffleArray(unseen);
 
-  // Sort reinforcement candidates: wrong answers first, then oldest seen
-  const sortedReinforce = [...reinforceCandidates].sort((a, b) => {
+  // Missed reinforcement items: oldest missed first
+  const sortedMissed = [...missedReinforce].sort(
+    (a, b) => (history[a.id]?.lastSeenAt ?? 0) - (history[b.id]?.lastSeenAt ?? 0)
+  );
+
+  // Cooled-down seen items: least-recently-seen first (shuffle breaks exact timestamp ties)
+  const sortedCooledDown = shuffleArray(cooledDownSeen).sort((a, b) => {
     const ha = history[a.id];
     const hb = history[b.id];
-    if (ha.lastCorrect !== hb.lastCorrect) {
-      return ha.lastCorrect ? 1 : -1;
-    }
+    if (ha.seenCount !== hb.seenCount) return ha.seenCount - hb.seenCount;
     return ha.lastSeenAt - hb.lastSeenAt;
   });
 
-  // Sort olderSeen strictly least-recently-seen first (with tiny shuffle inside ties)
-  const sortedOlder = shuffleArray(olderSeen).sort(
+  const sortedRecent = shuffleArray(recentSeen).sort(
     (a, b) => (history[a.id]?.lastSeenAt ?? 0) - (history[b.id]?.lastSeenAt ?? 0)
   );
 
-  const sortedVeryRecent = shuffleArray(veryRecent).sort(
+  const sortedPrev = shuffleArray(immediatelyPrevious).sort(
     (a, b) => (history[a.id]?.lastSeenAt ?? 0) - (history[b.id]?.lastSeenAt ?? 0)
   );
 
-  // Sprinkle at most 1-2 reinforcement questions when the player already has seen history
-  const defaultReinforceCap = count >= 8 ? 2 : count >= 5 ? 1 : 0;
+  const defaultReinforceCap = count >= 8 ? 1 : 0;
   const reinforceCap = opts.maxReinforce ?? defaultReinforceCap;
+
   const selected: T[] = [];
   const pickedIds = new Set<string>();
 
@@ -111,33 +121,38 @@ function pickSmartFromPool<T extends { id: string }>(
     }
   };
 
-  // Reserve up to reinforceCap items for spaced reinforcement ONLY if we still have plenty of fresh items
+  // Sprinkle at most 1 previously-missed item ONLY if we have enough fresh items
   const reinforceTarget =
-    shuffledUnseen.length >= Math.max(2, count - reinforceCap)
-      ? Math.min(reinforceCap, sortedReinforce.length)
+    shuffledUnseen.length >= Math.max(3, count - reinforceCap)
+      ? Math.min(reinforceCap, sortedMissed.length)
       : 0;
 
   for (let i = 0; i < reinforceTarget; i++) {
-    pushUnique(sortedReinforce[i]);
+    pushUnique(sortedMissed[i]);
   }
 
-  // Fill bulk of the round with brand-new unseen items
+  // 1. Strictly exhaust brand-new unseen items first
   for (const item of shuffledUnseen) {
     pushUnique(item);
   }
 
-  // Next use remaining spaced-reinforcement items (oldest/missed first)
-  for (const item of sortedReinforce) {
+  // 2. Remaining previously-missed items
+  for (const item of sortedMissed) {
     pushUnique(item);
   }
 
-  // Next use least-recently-seen older items
-  for (const item of sortedOlder) {
+  // 3. Cooled-down (>= 3 sessions ago), least-seen items
+  for (const item of sortedCooledDown) {
     pushUnique(item);
   }
 
-  // Last resort if pool itself <= count
-  for (const item of sortedVeryRecent) {
+  // 4. More recent seen items (still avoiding immediately previous round)
+  for (const item of sortedRecent) {
+    pushUnique(item);
+  }
+
+  // 5. Absolute last resort if pool itself <= count
+  for (const item of sortedPrev) {
     pushUnique(item);
   }
 
@@ -146,7 +161,7 @@ function pickSmartFromPool<T extends { id: string }>(
 
 /**
  * Selects up to `count` items prioritizing exact (level + theme) matches
- * using persistent anti-repeat & spaced-reinforcement logic.
+ * using strict unseen-first anti-repeat logic.
  */
 export function selectFilteredItems<T extends FilterableItem>(
   dataset: readonly T[],
@@ -172,13 +187,16 @@ export function selectFilteredItems<T extends FilterableItem>(
   }
 
   const restOfLevel = byLevel.filter((item) => item.theme !== theme);
-  const topUp = pickSmartFromPool(restOfLevel, count - pickedFromTheme.length, opts);
+  const topUp = pickSmartFromPool(restOfLevel, count - pickedFromTheme.length, {
+    ...opts,
+    maxReinforce: 0,
+  });
   return shuffleArray([...pickedFromTheme, ...topUp]);
 }
 
 /**
  * Ensures mixed question sub-types (e.g. translate + fill_blank, or sentence_builder + rule_duel)
- * are balanced inside a single round while preserving anti-repeat rotation!
+ * are balanced inside a single round while preserving strict unseen-first anti-repeat rotation!
  */
 export function selectBalancedBySubtype<
   T extends FilterableItem & { type: string }
@@ -200,11 +218,11 @@ export function selectBalancedBySubtype<
   const half = Math.ceil(count / 2);
   const targetB = count - half;
 
-  const pickForType = (typeVal: T['type'], needed: number): T[] => {
+  const pickForType = (typeVal: T['type'], needed: number, allowReinforce: boolean): T[] => {
     const primary = exactPool.filter((i) => i.type === typeVal);
     const chosen = pickSmartFromPool(primary, Math.min(needed, primary.length), {
       ...opts,
-      maxReinforce: Math.min(1, opts.maxReinforce ?? 1),
+      maxReinforce: allowReinforce ? Math.min(1, opts.maxReinforce ?? 1) : 0,
     });
     if (chosen.length >= needed) return chosen;
     const secondary = fallbackPool.filter((i) => i.type === typeVal);
@@ -215,8 +233,8 @@ export function selectBalancedBySubtype<
     return [...chosen, ...extra];
   };
 
-  const pickedA = pickForType(typeA, half);
-  const pickedB = pickForType(typeB, targetB);
+  const pickedA = pickForType(typeA, half, true);
+  const pickedB = pickForType(typeB, targetB, false);
   const combined = [...pickedA, ...pickedB];
 
   if (combined.length < count) {
@@ -224,7 +242,7 @@ export function selectBalancedBySubtype<
     const remaining = pickSmartFromPool(
       byLevel.filter((i) => !usedIds.has(i.id)),
       count - combined.length,
-      opts
+      { ...opts, maxReinforce: 0 }
     );
     combined.push(...remaining);
   }
@@ -261,7 +279,7 @@ export type DailyMixQuestion =
     };
 
 /**
- * Builds a 10-question Daily Mix challenge with 2 fresh questions from each of the 5 skills.
+ * Builds a 12-question Daily Mix challenge across all 5 skills (3 vocab, 2 listening, 2 speaking, 3 grammar, 2 writing).
  */
 export function buildDailyMixQuestions(
   levelOrMap: Level | Record<GameModeId, Level>,
@@ -275,7 +293,7 @@ export function buildDailyMixQuestions(
 
   const vocabLevel = resolveLevel('match_rush');
   const levelVocab = VOCAB_DATA.filter((v) => v.level === vocabLevel);
-  const pickedVocab = selectFilteredItems(VOCAB_DATA, vocabLevel, theme, 2, skillOpts);
+  const pickedVocab = selectFilteredItems(VOCAB_DATA, vocabLevel, theme, 3, skillOpts);
 
   const vocabQs: DailyMixQuestion[] = pickedVocab.map((item) => {
     const distractors = shuffleArray(
@@ -322,7 +340,7 @@ export function buildDailyMixQuestions(
     GRAMMAR_DATA,
     resolveLevel('grammar_lab'),
     theme,
-    2,
+    3,
     'sentence_builder',
     'rule_duel',
     skillOpts

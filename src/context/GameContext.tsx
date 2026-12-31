@@ -59,6 +59,10 @@ interface GameContextValue {
   saveSkillProfile: (scores: Record<GameModeId, number>) => SkillProfile;
   dismissPlacementPrompt: () => void;
   recordQuestionAttempt: (itemId: string, wasCorrect: boolean) => void;
+  recordPresentedQuestions: (itemIds: string[]) => void;
+  markConversationCompleted: (scenarioId: string, bonusXp?: number) => void;
+  markReadingCompleted: (passageId: string, bonusXp?: number) => void;
+  markCourseLessonCompleted: (lessonId: string, bonusXp?: number, isEndless?: boolean) => void;
   awardXp: (amount: number, mode?: GameModeId, isCorrectAnswer?: boolean) => void;
   loseHeart: () => number;
   restoreHeart: (amount?: number) => void;
@@ -197,7 +201,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     (
       prevXp: number,
       next: UserProgress,
-      completedMode?: GameModeId | 'daily_mix' | 'mistake_review' | 'placement_exam'
+      completedMode?:
+        | GameModeId
+        | 'daily_mix'
+        | 'mistake_review'
+        | 'placement_exam'
+        | 'malaga_chat'
+        | 'reading_lab'
+        | 'course_path'
     ) => {
       const prevLevel = getLevelInfo(prevXp).level;
       const newLevel = getLevelInfo(next.xp);
@@ -317,7 +328,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const nextHistory = {
         ...prev.questionHistory,
         [itemId]: {
-          seenCount: (existing?.seenCount ?? 0) + 1,
+          seenCount: Math.max(1, (existing?.seenCount ?? 0) + (existing ? 0 : 1)),
           lastSeenAt: Date.now(),
           lastSession: prev.sessionCounter,
           lastCorrect: wasCorrect,
@@ -329,6 +340,109 @@ export function GameProvider({ children }: { children: ReactNode }) {
       };
     });
   }, []);
+
+  const recordPresentedQuestions = useCallback((itemIds: string[]) => {
+    if (itemIds.length === 0) return;
+    setProgress((prev) => {
+      const nextSession = prev.sessionCounter + 1;
+      const now = Date.now();
+      const nextHistory = { ...prev.questionHistory };
+      for (const id of itemIds) {
+        const existing = nextHistory[id];
+        nextHistory[id] = {
+          seenCount: (existing?.seenCount ?? 0) + 1,
+          lastSeenAt: now,
+          lastSession: nextSession,
+          lastCorrect: existing?.lastCorrect ?? true,
+        };
+      }
+      return {
+        ...prev,
+        sessionCounter: nextSession,
+        questionHistory: nextHistory,
+      };
+    });
+  }, []);
+
+  const markConversationCompleted = useCallback(
+    (scenarioId: string, bonusXp = 35) => {
+      soundEngine.playFinish();
+      triggerConfetti();
+      setProgress((prev) => {
+        const base = applyDailyCheckInToDraft(prev, false).next;
+        const alreadyDone = base.completedConversationIds.includes(scenarioId);
+        const completedConversationIds = alreadyDone
+          ? base.completedConversationIds
+          : [...base.completedConversationIds, scenarioId];
+        const draft: UserProgress = {
+          ...base,
+          xp: base.xp + bonusXp,
+          dailyXpToday: base.dailyXpToday + bonusXp,
+          lastActiveDate: getLocalDateKey(),
+          completedConversationIds,
+        };
+        const finalized = checkAndNotifyUpgrades(prev.xp, draft, 'malaga_chat');
+        saveProgress(finalized);
+        return finalized;
+      });
+    },
+    [checkAndNotifyUpgrades, triggerConfetti]
+  );
+
+  const markReadingCompleted = useCallback(
+    (passageId: string, bonusXp = 35) => {
+      soundEngine.playFinish();
+      triggerConfetti();
+      setProgress((prev) => {
+        const base = applyDailyCheckInToDraft(prev, false).next;
+        const alreadyDone = base.completedReadingIds.includes(passageId);
+        const completedReadingIds = alreadyDone
+          ? base.completedReadingIds
+          : [...base.completedReadingIds, passageId];
+        const draft: UserProgress = {
+          ...base,
+          xp: base.xp + bonusXp,
+          dailyXpToday: base.dailyXpToday + bonusXp,
+          lastActiveDate: getLocalDateKey(),
+          completedReadingIds,
+        };
+        const finalized = checkAndNotifyUpgrades(prev.xp, draft, 'reading_lab');
+        saveProgress(finalized);
+        return finalized;
+      });
+    },
+    [checkAndNotifyUpgrades, triggerConfetti]
+  );
+
+  const markCourseLessonCompleted = useCallback(
+    (lessonId: string, bonusXp = 40, isEndless = false) => {
+      soundEngine.playFinish();
+      triggerConfetti();
+      setProgress((prev) => {
+        const base = applyDailyCheckInToDraft(prev, false).next;
+        const completedCourseLessons =
+          isEndless || base.completedCourseLessons.includes(lessonId)
+            ? base.completedCourseLessons
+            : [...base.completedCourseLessons, lessonId];
+        const endlessMasteryLevel = isEndless
+          ? base.endlessMasteryLevel + 1
+          : base.endlessMasteryLevel;
+        const draft: UserProgress = {
+          ...base,
+          xp: base.xp + bonusXp,
+          dailyXpToday: base.dailyXpToday + bonusXp,
+          sessionCounter: base.sessionCounter + 1,
+          lastActiveDate: getLocalDateKey(),
+          completedCourseLessons,
+          endlessMasteryLevel,
+        };
+        const finalized = checkAndNotifyUpgrades(prev.xp, draft, 'course_path');
+        saveProgress(finalized);
+        return finalized;
+      });
+    },
+    [checkAndNotifyUpgrades, triggerConfetti]
+  );
 
   const setSelectedLevel = useCallback((level: Level) => {
     soundEngine.playClick();
@@ -580,6 +694,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     saveSkillProfile,
     dismissPlacementPrompt,
     recordQuestionAttempt,
+    recordPresentedQuestions,
+    markConversationCompleted,
+    markReadingCompleted,
+    markCourseLessonCompleted,
     awardXp,
     loseHeart,
     restoreHeart,

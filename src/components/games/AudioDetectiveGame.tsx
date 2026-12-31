@@ -6,7 +6,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../../context/GameContext';
 import { LISTENING_DATA, THEME_LABELS } from '../../data';
 import type { SessionResult } from '../../types/game';
@@ -22,7 +22,7 @@ import { shuffleArray } from '../../utils/textCompare';
 import { SessionHeader } from '../common/SessionHeader';
 import { SessionSummary } from '../common/SessionSummary';
 
-const QUESTIONS_PER_SESSION = 8;
+const QUESTIONS_PER_SESSION = 12;
 
 export function AudioDetectiveGame() {
   const {
@@ -32,6 +32,7 @@ export function AudioDetectiveGame() {
     selectedTheme,
     setTtsEngine,
     recordQuestionAttempt,
+    recordPresentedQuestions,
     awardXp,
     loseHeart,
     recordCombo,
@@ -43,17 +44,11 @@ export function AudioDetectiveGame() {
   const activeLevel = getLevelForMode('audio_detective');
   const isAdaptive = levelMode === 'adaptive' && progress.skillProfile !== null;
 
-  const historyRef = useRef(progress.questionHistory);
-  const sessionCounterRef = useRef(progress.sessionCounter);
-  const lastRoundIdsRef = useRef<string[]>([]);
-  historyRef.current = progress.questionHistory;
-  sessionCounterRef.current = progress.sessionCounter;
-
-  const [sessionSeed, setSessionSeed] = useState(0);
-
-  const { questions, reinforcedIds } = useMemo(() => {
-    void sessionSeed;
-    const hist = historyRef.current;
+  const createRound = (
+    hist: typeof progress.questionHistory,
+    sessionCounter: number,
+    excludeIds: readonly string[]
+  ) => {
     const picked = selectBalancedBySubtype(
       LISTENING_DATA,
       activeLevel,
@@ -63,20 +58,36 @@ export function AudioDetectiveGame() {
       'fill_blank',
       {
         history: hist,
-        sessionCounter: sessionCounterRef.current,
-        excludeIds: lastRoundIdsRef.current,
+        sessionCounter,
+        excludeIds,
       }
     );
-    lastRoundIdsRef.current = picked.map((i) => i.id);
-    const rIds = new Set(picked.filter((i) => (hist[i.id]?.seenCount ?? 0) > 0).map((i) => i.id));
+    const rIds = new Set(
+      picked.filter((i) => hist[i.id]?.lastCorrect === false).map((i) => i.id)
+    );
     return {
+      roundId: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemIds: picked.map((i) => i.id),
       questions: picked.map((item) => ({
         ...item,
         shuffledOptions: shuffleArray(item.options),
       })),
       reinforcedIds: rIds,
     };
-  }, [activeLevel, selectedTheme, sessionSeed]);
+  };
+
+  const [round, setRound] = useState(() =>
+    createRound(progress.questionHistory, progress.sessionCounter, [])
+  );
+  const recordedRoundRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (recordedRoundRef.current === round.roundId) return;
+    recordedRoundRef.current = round.roundId;
+    recordPresentedQuestions(round.itemIds);
+  }, [round.roundId, round.itemIds, recordPresentedQuestions]);
+
+  const { questions, reinforcedIds } = round;
 
   const [index, setIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -211,7 +222,9 @@ export function AudioDetectiveGame() {
   };
 
   const resetSession = () => {
-    setSessionSeed((s) => s + 1);
+    setRound((prev) =>
+      createRound(progress.questionHistory, progress.sessionCounter, prev.itemIds)
+    );
     setIndex(0);
     setSelectedOption(null);
     setAutoplayBlocked(false);
