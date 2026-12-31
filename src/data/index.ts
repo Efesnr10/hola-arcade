@@ -1,0 +1,31 @@
+import {
+  EXTRA_GRAMMAR_DATA,
+  EXTRA_LISTENING_DATA,
+  EXTRA_SPEAKING_DATA,
+  EXTRA_VOCAB_DATA,
+  EXTRA_WRITING_DATA,
+} from './extraData';
+import { GRAMMAR_DATA as BASE_GRAMMAR } from './grammarData';
+import { LISTENING_DATA as BASE_LISTENING } from './listeningData';
+import { SPEAKING_DATA as BASE_SPEAKING } from './speakingData';
+import { VOCAB_DATA as BASE_VOCAB } from './vocabData';
+import { WRITING_DATA as BASE_WRITING } from './writingData';
+
+export const VOCAB_DATA = [...BASE_VOCAB, ...EXTRA_VOCAB_DATA];
+export const LISTENING_DATA = [...BASE_LISTENING, ...EXTRA_LISTENING_DATA];
+export const SPEAKING_DATA = [...BASE_SPEAKING, ...EXTRA_SPEAKING_DATA];
+export const GRAMMAR_DATA = [...BASE_GRAMMAR, ...EXTRA_GRAMMAR_DATA];
+export const WRITING_DATA = [...BASE_WRITING, ...EXTRA_WRITING_DATA];
+
+export {
+  BADGES,
+  GAME_MODES,
+  LEVEL_TITLES,
+  LEVELS,
+  MODE_TITLES,
+  SKILL_SHORT_LABELS,
+  SPANISH_SPECIAL_CHARS,
+  STREAK_MILESTONES,
+  THEME_LABELS,
+  THEMES,
+} from './meta';

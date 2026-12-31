@@ -1,0 +1,216 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-canvas: #fff9f2;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f7ede2;
+    --border-warm: #ead9c8;
+    --ink-primary: #251a14;
+    --ink-secondary: #685549;
+    --coral: #e85d3f;
+    --coral-deep: #be3f24;
+    --sun: #f5b700;
+    --sun-deep: #c48e00;
+    --turquoise: #14a3a8;
+    --turquoise-deep: #0c7579;
+    --emerald: #22a06b;
+    --emerald-deep: #15774e;
+    --crimson: #dc3b4b;
+    --crimson-deep: #a92432;
+  }
+
+  .dark {
+    --bg-canvas: #1a1512;
+    --bg-surface: #261f1b;
+    --bg-subtle: #322823;
+    --border-warm: #43362f;
+    --ink-primary: #faf3eb;
+    --ink-secondary: #bfa99a;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(245, 183, 0, 0.09), transparent 32%),
+      radial-gradient(circle at 88% 12%, rgba(20, 163, 168, 0.08), transparent 30%),
+      radial-gradient(circle at 50% 95%, rgba(232, 93, 63, 0.07), transparent 40%);
+    color: var(--ink-primary);
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(245, 183, 0, 0.07), transparent 30%),
+      radial-gradient(circle at 88% 12%, rgba(20, 163, 168, 0.07), transparent 30%),
+      radial-gradient(circle at 50% 95%, rgba(232, 93, 63, 0.06), transparent 38%);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+/* Tactile arcade button depth */
+.arcade-btn {
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.15s ease;
+  box-shadow: 0 4px 0 0 var(--btn-shadow, rgba(0, 0, 0, 0.22));
+}
+
+.arcade-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 0 var(--btn-shadow, rgba(0, 0, 0, 0.22));
+}
+
+.arcade-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 0 var(--btn-shadow, rgba(0, 0, 0, 0.22));
+}
+
+.arcade-card {
+  background-color: var(--bg-surface);
+  border: 2px solid var(--border-warm);
+  box-shadow: 0 8px 24px -10px rgba(60, 32, 15, 0.12), 0 3px 0 0 var(--border-warm);
+}
+
+.dark .arcade-card {
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55), 0 3px 0 0 var(--border-warm);
+}
+
+/* Keyframes */
+@keyframes shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-8px) rotate(-0.6deg);
+  }
+  36% {
+    transform: translateX(7px) rotate(0.6deg);
+  }
+  54% {
+    transform: translateX(-5px) rotate(-0.4deg);
+  }
+  72% {
+    transform: translateX(4px) rotate(0.3deg);
+  }
+  88% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes floatXp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1);
+  }
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes glowSuccess {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 160, 107, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(34, 160, 107, 0);
+  }
+}
+
+.animate-shake {
+  animation: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-card-in {
+  animation: cardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pop-in {
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-float-xp {
+  animation: floatXp 0.95s ease-out forwards;
+}
+
+.animate-wave-bar {
+  animation: waveBar 0.8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-glow-success {
+  animation: glowSuccess 0.55s ease-out;
+}
