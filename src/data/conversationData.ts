@@ -94,9 +94,9 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
         speakerTr: 'Nerelisin ve ne zamandır buradasın?',
         tipTr: 'Köken için "Soy de..." (Ser fiili) kullanılır.',
         options: [
-          { id: 'o1', es: 'Soy de Turquía y estoy aquí de vacaciones.', tr: 'Türkiyeliyim ve burada tatildeyim.', reactionEs: '¡Qué maravilla! Turquía es un país precioso.', reactionTr: 'Ne harika! Türkiye çok güzel bir ülke.' },
+          { id: 'o1', es: 'Soy turco y estoy aquí de vacaciones.', tr: 'Türküm ve burada tatildeyim.', reactionEs: '¡Qué maravilla! Turquía es un país precioso.', reactionTr: 'Ne harika! Türkiye çok güzel bir ülke.' },
           { id: 'o2', es: 'Vengo de Estambul, llegué ayer por la tarde.', tr: 'İstanbul’dan geliyorum, dün öğleden sonra vardım.', reactionEs: '¡Bienvenido entonces! Acabas de llegar.', reactionTr: 'O hâlde hoş geldin! Daha yeni gelmişsin.' },
-          { id: 'o3', es: 'Soy de Turquía y quiero quedarme una semana.', tr: 'Türkiyeliyim ve bir hafta kalmak istiyorum.', reactionEs: 'Una semana es perfecta para disfrutar de la costa.', reactionTr: 'Sahilin tadını çıkarmak için bir hafta mükemmel.' },
+          { id: 'o3', es: 'Vengo de Turquía y quiero quedarme una semana.', tr: 'Türkiye’den geliyorum ve bir hafta kalmak istiyorum.', reactionEs: 'Una semana es perfecta para disfrutar de la costa.', reactionTr: 'Sahilin tadını çıkarmak için bir hafta mükemmel.' },
         ],
       },
       {

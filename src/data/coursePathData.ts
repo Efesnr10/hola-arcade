@@ -258,14 +258,14 @@ export const COURSE_LESSONS: CourseLesson[] = [
     grammarNoteTr:
       'İspanyolcada milliyet, meslek, kişilik ve kimlik anlatırken "SER" fiili kullanılır. Özne zamiri (yo, tú, él) çoğu zaman söylenmez çünkü fiil çekimi özneyi zaten belli eder!',
     grammarTable: [
-      { left: 'Yo soy', right: 'Ben ...-ım', example: 'Soy de Turquía.' },
+      { left: 'Yo soy', right: 'Ben ...-ım', example: 'Soy turco.' },
       { left: 'Tú eres', right: 'Sen ...-sın', example: '¿Eres estudiante?' },
       { left: 'Él / Ella es', right: 'O ...-dır', example: 'Ella es médica.' },
       { left: 'Nosotros somos', right: 'Biz ...-ız', example: 'Somos amigos.' },
     ],
     keyVocab: [
       { es: 'Me llamo...', tr: 'Benim adım...', emoji: '🪪' },
-      { es: 'Soy de Turquía', tr: 'Türkiyeliyim', emoji: '🇹🇷' },
+      { es: 'Soy turco', tr: 'Türküm (kadın: Soy turca)', emoji: '🇹🇷' },
       { es: 'Mucho gusto', tr: 'Tanıştığımıza memnun oldum', emoji: '🤝' },
       { es: 'Estudiante', tr: 'Öğrenci', emoji: '🎓' },
       { es: 'Ingeniero / Ingeniera', tr: 'Mühendis', emoji: '🛠️' },
@@ -310,12 +310,12 @@ export const COURSE_LESSONS: CourseLesson[] = [
       {
         id: 'u1-l2-e4',
         type: 'sentence_build',
-        promptTr: '"Benim adım Deniz ve Türkiyeliyim" cümlesini kur:',
-        audioEs: 'Me llamo Deniz y soy de Turquía',
-        targetTokens: ['Me', 'llamo', 'Deniz', 'y', 'soy', 'de', 'Turquía'],
+        promptTr: '"Benim adım Deniz ve Türküm" cümlesini kur:',
+        audioEs: 'Me llamo Deniz y soy turco',
+        targetTokens: ['Me', 'llamo', 'Deniz', 'y', 'soy', 'turco'],
         distractorTokens: ['eres'],
-        correctAnswer: 'Me llamo Deniz y soy de Turquía',
-        tipTr: 'Ülke belirtirken "soy de + ülke adı" kalıbı kullanılır.',
+        correctAnswer: 'Me llamo Deniz y soy turco',
+        tipTr: 'Milliyet belirtirken "soy + milliyet" (soy turco / soy turca) kalıbı kullanılır.',
       },
       {
         id: 'u1-l2-e5',
@@ -344,11 +344,11 @@ export const COURSE_LESSONS: CourseLesson[] = [
       {
         id: 'u1-l2-e7',
         type: 'type_es',
-        promptTr: '"Türkiyeliyim" cümlesini İspanyolca yaz:',
-        audioEs: 'Soy de Turquía',
-        correctAnswer: 'Soy de Turquía',
-        acceptedVariants: ['Yo soy de Turquía'],
-        tipTr: '"Turquía" yazarken í harfindeki aksanı unutma!',
+        promptTr: '"Ben öğrenciyim" cümlesini İspanyolca yaz:',
+        audioEs: 'Soy estudiante',
+        correctAnswer: 'Soy estudiante',
+        acceptedVariants: ['Yo soy estudiante'],
+        tipTr: 'İspanyolcada meslek ve öğrenci gibi unvanlarda genellikle "un/una" kullanılmaz: Soy estudiante.',
       },
       {
         id: 'u1-l2-e8',
