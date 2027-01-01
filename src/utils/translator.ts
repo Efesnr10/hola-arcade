@@ -719,3 +719,179 @@ export function sendToSpanishTranslator(text: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent<string>('hola:translate', { detail: text }));
 }
+
+let cachedSpanishWordSet: Set<string> | null = null;
+
+function getKnownSpanishWordSet(): Set<string> {
+  if (cachedSpanishWordSet) return cachedSpanishWordSet;
+  const set = new Set<string>();
+  const { list } = getDictionary();
+  for (const entry of list) {
+    for (const token of normalizeLoose(entry.es).split(/\s+/)) {
+      if (token.length >= 1) set.add(token);
+    }
+  }
+  const extraCommon = [
+    'yo', 'tu', 'el', 'ella', 'nosotros', 'vosotros', 'ellos', 'ellas', 'usted',
+    'me', 'te', 'se', 'le', 'les', 'lo', 'la', 'los', 'las', 'nos', 'os',
+    'un', 'una', 'unos', 'unas', 'mi', 'mis', 'su', 'sus', 'del', 'al',
+    'y', 'e', 'o', 'u', 'a', 'de', 'en', 'con', 'sin', 'por', 'para', 'que',
+    'si', 'no', 'ni', 'ya', 'muy', 'mas', 'tan', 'bien', 'mal', 'aqui', 'alli',
+    'claro', 'vale', 'genial', 'perfecto', 'estupendo', 'seguro', 'bueno', 'hola',
+    'encantado', 'encantada', 'gracias', 'perdona', 'perdone', 'disculpa', 'porfa',
+    'soy', 'eres', 'es', 'somos', 'son', 'estoy', 'estas', 'esta', 'estamos', 'estan',
+    'tengo', 'tienes', 'tiene', 'tenemos', 'tienen', 'quiero', 'quieres', 'quiere', 'queremos',
+    'puedo', 'puedes', 'puede', 'podemos', 'prefiero', 'prefieres', 'voy', 'vas', 'va', 'vamos',
+    'vengo', 'vienes', 'viene', 'vivo', 'vives', 'vive', 'hablo', 'hablas', 'habla',
+    'trabajo', 'estudio', 'busco', 'necesito', 'creo', 'pienso', 'parece', 'gusta', 'gustan',
+    'gustaria', 'encanta', 'encantan', 'apetece', 'llamo', 'llamamos', 'como', 'bebo', 'tomo',
+    'he', 'has', 'ha', 'hemos', 'han', 'fui', 'fuiste', 'fue', 'fuimos', 'era', 'iba',
+    'hay', 'hace', 'hacer', 'ir', 'ver', 'dar', 'ser', 'estar', 'tener', 'saber', 'poder',
+    'turco', 'turca', 'turquia', 'estambul', 'ankara', 'izmir', 'espana', 'malaga', 'madrid',
+  ];
+  for (const w of extraCommon) set.add(w);
+  cachedSpanishWordSet = set;
+  return set;
+}
+
+const TURKISH_ONLY_WORDS = new Set([
+  'merhaba', 'selam', 'evet', 'hayir', 'tamam', 'tesekkurler', 'tesekkur',
+  'bilmiyorum', 'guzel', 'iyiyim', 'nasilsin', 'naber', 'gunaydin', 'lutfen',
+  'ozur', 'turkum', 'benim', 'senin', 'cok', 'var', 'yok', 'olur', 'peki',
+  'istiyorum', 'gidiyorum', 'geliyorum', 'anlamadim', 'bilmem', 'evde', 'bugun',
+  'yarin', 'kahve', 'yemek', 'su', 'bir', 've', 'ama', 'cunku', 'nerede', 'nasil',
+]);
+
+const STANDALONE_VALID_REPLIES = new Set([
+  'hola', 'vale', 'claro', 'genial', 'perfecto', 'estupendo', 'gracias',
+  'si', 'bueno', 'encantado', 'encantada', 'seguro', 'igualmente', 'fenomenal',
+]);
+
+const CONVERSATIONAL_ANCHORS = new Set([
+  'hola', 'buenos', 'buenas', 'gracias', 'perdona', 'perdone', 'disculpa',
+  'claro', 'vale', 'genial', 'perfecto', 'estupendo', 'si', 'no', 'bien',
+  'soy', 'eres', 'es', 'somos', 'estoy', 'esta', 'estamos', 'tengo', 'tiene', 'tenemos',
+  'quiero', 'queremos', 'puedo', 'podemos', 'prefiero', 'voy', 'vamos', 'vengo',
+  'vivo', 'trabajo', 'estudio', 'hablo', 'busco', 'necesito', 'creo', 'pienso',
+  'parece', 'gusta', 'gustan', 'gustaria', 'encanta', 'apetece', 'llamo',
+  'como', 'bebo', 'tomo', 'pido', 'llevo', 'traigo', 'visito', 'conozco', 'recomiendas',
+  'me', 'te', 'nos', 'mi', 'con', 'para', 'porque', 'por', 'de', 'en', 'un', 'una', 'el', 'la',
+  'he', 'hemos', 'fui', 'fuimos', 'hay', 'hace', 'mucho', 'mucha', 'encantado', 'encantada',
+]);
+
+export interface ReplyCoherenceResult {
+  valid: boolean;
+  reason?: 'empty' | 'gibberish' | 'turkish' | 'incoherent';
+  hintTr?: string;
+}
+
+/**
+ * Validates whether a user's spoken or typed reply in Málaga Street Chat
+ * is coherent, meaningful Spanish rather than gibberish, Turkish, or random noise.
+ */
+export function evaluateSpanishReplyCoherence(
+  rawInput: string,
+  contextPhrases: readonly string[],
+  bestOptionSimilarityScore: number
+): ReplyCoherenceResult {
+  const cleaned = rawInput.trim();
+  if (!cleaned) {
+    return {
+      valid: false,
+      reason: 'empty',
+      hintTr: 'Boş bir cevap gönderilemez; lütfen İspanyolca yanıtla.',
+    };
+  }
+
+  // If it closely matches one of the natural Spanish options, accept immediately
+  if (bestOptionSimilarityScore >= 50) {
+    return { valid: true };
+  }
+
+  const normalized = normalizeLoose(cleaned);
+  const tokens = normalized
+    .split(/\s+/)
+    .filter((t) => /^[a-z]+$/.test(t));
+
+  if (tokens.length === 0) {
+    return {
+      valid: false,
+      reason: 'gibberish',
+      hintTr: 'Sadece sayı veya anlamsız karakter algılandı. İspanyolca bir cümle kurmayı dene!',
+    };
+  }
+
+  // Detect obvious keyboard mash / repeated letter gibberish
+  const gibberishPattern = /(.)\1{3,}|^(asdf|qwer|zxcv|hjkl|bla|blabla|hmm+|uh+|eh+|test|aaa+|xxx+)/i;
+  if (tokens.some((t) => gibberishPattern.test(t))) {
+    return {
+      valid: false,
+      reason: 'gibberish',
+      hintTr: 'Anlamsız bir ifade algılandı. Aşağıdaki doğal İspanyolca cevaplardan ilham alabilirsin!',
+    };
+  }
+
+  const knownSpanish = getKnownSpanishWordSet();
+  const contextWords = new Set<string>();
+  for (const phrase of contextPhrases) {
+    for (const w of normalizeLoose(phrase).split(/\s+/)) {
+      if (w.length >= 3) contextWords.add(w);
+    }
+  }
+
+  let spanishCount = 0;
+  let turkishCount = 0;
+  let hasAnchor = false;
+
+  for (const tok of tokens) {
+    const isEs =
+      knownSpanish.has(tok) ||
+      contextWords.has(tok) ||
+      (tok.length > 4 && tok.endsWith('es') && knownSpanish.has(tok.slice(0, -2))) ||
+      (tok.length > 4 && tok.endsWith('s') && knownSpanish.has(tok.slice(0, -1)));
+
+    if (isEs) {
+      spanishCount += 1;
+      if (CONVERSATIONAL_ANCHORS.has(tok) || contextWords.has(tok)) {
+        hasAnchor = true;
+      }
+    } else if (TURKISH_ONLY_WORDS.has(tok)) {
+      turkishCount += 1;
+    }
+  }
+
+  // Reject Turkish-language replies politely
+  if (turkishCount > 0 && spanishCount < 2) {
+    return {
+      valid: false,
+      reason: 'turkish',
+      hintTr: 'Türkçe konuşma algılandı — lütfen cevabını İspanyolca vermeyi dene!',
+    };
+  }
+
+  // Reject repeated single word (e.g. "hola hola hola") or unclear 1-word non-greetings
+  const uniqueTokens = new Set(tokens);
+  if (tokens.length === 1 || uniqueTokens.size === 1) {
+    if (tokens.length === 1 && STANDALONE_VALID_REPLIES.has(tokens[0])) {
+      return { valid: true };
+    }
+    return {
+      valid: false,
+      reason: 'incoherent',
+      hintTr: 'Cevap çok kısa veya belirsiz kaldı. En az 2-3 kelimelik anlaşılır bir İspanyolca cümle söylemeyi dene!',
+    };
+  }
+
+  const spanishRatio = spanishCount / tokens.length;
+
+  // Require at least 2 recognized Spanish words, >= 50% Spanish ratio, and a conversational/topic anchor
+  if (spanishCount < 2 || spanishRatio < 0.5 || !hasAnchor) {
+    return {
+      valid: false,
+      reason: 'incoherent',
+      hintTr: 'Bu cevap İspanyolca sohbet akışına pek uymadı. İstersen aşağıdaki doğal kalıplardan birini okuyarak dene!',
+    };
+  }
+
+  return { valid: true };
+}

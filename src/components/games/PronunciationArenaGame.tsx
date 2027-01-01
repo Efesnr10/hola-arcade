@@ -183,21 +183,15 @@ export function PronunciationArenaGame() {
     }
   };
 
-  const handleToggleMic = () => {
+  const startRecording = () => {
     if (!current) return;
     stopSpeaking();
-
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
-
     setSttError(null);
     setInterimText('');
     setEvaluation(null);
 
     const rec = startSpanishRecognition({
+      manualStop: true,
       onStart: () => setIsListening(true),
       onInterim: (text) => setInterimText(text),
       onFinal: (finalText) => {
@@ -221,6 +215,23 @@ export function PronunciationArenaGame() {
       },
     });
     recognitionRef.current = rec;
+  };
+
+  const handleToggleMic = () => {
+    if (!current) return;
+    if (isListening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    startRecording();
+  };
+
+  const handleRestartMic = () => {
+    soundEngine.playClick();
+    recognitionRef.current?.abort();
+    setIsListening(false);
+    setInterimText('');
+    window.setTimeout(() => startRecording(), 100);
   };
 
   const handleTypedSubmit = (e: React.FormEvent) => {
@@ -420,11 +431,23 @@ export function PronunciationArenaGame() {
               </button>
             </div>
 
-            <p className="mt-3 text-sm font-extrabold text-[var(--ink-primary)]">
+            <p className="mt-3 text-center text-sm font-extrabold text-[var(--ink-primary)]">
               {isListening
-                ? 'Dinliyorum... İspanyolca cümleyi net bir şekilde söyle!'
+                ? 'Dinliyorum... Duraksasan bile kesilmez; bitirdiğinde kırmızı tuşa bas!'
                 : 'Mikrofona bas ve cümleyi seslendir'}
             </p>
+
+            {isListening && (
+              <button
+                id="speak-restart-mic-btn"
+                type="button"
+                onClick={handleRestartMic}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border-2 border-[var(--border-warm)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-extrabold text-[var(--ink-primary)] transition hover:border-[#E85D3F]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#E85D3F]" />
+                <span>Beğenmedim, Baştan Söyle</span>
+              </button>
+            )}
 
             {inIframe && !sttError && (
               <p className="mt-1 text-center text-[11px] font-semibold text-[var(--ink-secondary)]">

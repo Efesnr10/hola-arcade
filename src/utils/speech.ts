@@ -381,6 +381,11 @@ export function speakSpanish(text: string, options: SpeakOptions = {}): boolean 
 }
 
 export interface SttCallbacks {
+  /**
+   * When true, keeps the microphone open across pauses and browser silence timeouts
+   * until the caller explicitly invokes controller.stop() or controller.abort().
+   */
+  manualStop?: boolean;
   onStart?: () => void;
   onInterim?: (transcript: string) => void;
   onFinal?: (transcript: string) => void;
@@ -458,67 +463,125 @@ export function startSpanishRecognition(callbacks: SttCallbacks): SttController 
     return null;
   }
 
+  const manualStop = Boolean(callbacks.manualStop);
   let recognition: SpeechRecognitionLike | null = null;
-  let canceledBeforeStart = false;
+  let restartTimer: number | null = null;
+  let userRequestedStop = false;
+  let userAborted = false;
+  let fatalError = false;
+  let hasNotifiedStart = false;
+  let accumulatedFinals = '';
+  let sessionFinal = '';
+  let sessionInterim = '';
+
+  const clearRestartTimer = () => {
+    if (restartTimer !== null) {
+      window.clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+  };
+
+  const getCombinedTranscript = () =>
+    [accumulatedFinals, sessionFinal, sessionInterim]
+      .filter((part) => part && part.trim().length > 0)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const finalizeAndEnd = () => {
+    clearRestartTimer();
+    const combined = getCombinedTranscript();
+    if (!userAborted && !fatalError) {
+      if (combined) {
+        callbacks.onFinal?.(combined);
+      } else {
+        callbacks.onError?.(translateSttError('no-speech'), 'no-speech');
+      }
+    }
+    callbacks.onEnd?.();
+  };
 
   const controller: SttController = {
     stop: () => {
-      canceledBeforeStart = true;
-      recognition?.stop();
+      userRequestedStop = true;
+      clearRestartTimer();
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch {
+          finalizeAndEnd();
+        }
+      } else {
+        finalizeAndEnd();
+      }
     },
     abort: () => {
-      canceledBeforeStart = true;
-      recognition?.abort();
+      userAborted = true;
+      userRequestedStop = true;
+      clearRestartTimer();
+      if (recognition) {
+        try {
+          recognition.abort();
+        } catch {
+          callbacks.onEnd?.();
+        }
+      } else {
+        callbacks.onEnd?.();
+      }
     },
   };
 
-  void (async () => {
-    const micCheck = await ensureMicrophoneAccess();
-    if (canceledBeforeStart) return;
-
-    if (!micCheck.ok) {
-      const code = micCheck.code ?? 'not-allowed';
-      callbacks.onError?.(translateSttError(code), code);
-      callbacks.onEnd?.();
-      return;
-    }
+  const launchInstance = () => {
+    if (userAborted || fatalError || (manualStop && userRequestedStop)) return;
 
     try {
-      recognition = new Ctor();
-      recognition.lang = 'es-ES';
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 3;
+      const rec = new Ctor();
+      recognition = rec;
+      rec.lang = 'es-ES';
+      rec.continuous = manualStop;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
 
-      let finalTranscript = '';
-      let latestInterim = '';
-      let hadError = false;
+      sessionFinal = '';
+      sessionInterim = '';
 
-      recognition.onstart = () => {
-        callbacks.onStart?.();
+      rec.onstart = () => {
+        if (!hasNotifiedStart) {
+          hasNotifiedStart = true;
+          callbacks.onStart?.();
+        }
       };
 
-      recognition.onresult = (event) => {
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+      rec.onresult = (event) => {
+        let localFinal = '';
+        let localInterim = '';
+        for (let i = 0; i < event.results.length; i++) {
           const result = event.results[i];
           const text = result[0]?.transcript ?? '';
           if (result.isFinal) {
-            finalTranscript += (finalTranscript ? ' ' : '') + text;
+            localFinal += (localFinal ? ' ' : '') + text;
           } else {
-            interim += text;
+            localInterim += text;
           }
         }
-        if (interim) {
-          latestInterim = interim;
-          callbacks.onInterim?.((finalTranscript + ' ' + interim).trim());
-        } else if (finalTranscript) {
-          callbacks.onInterim?.(finalTranscript.trim());
+        sessionFinal = localFinal.trim();
+        sessionInterim = localInterim.trim();
+
+        const liveCombined = getCombinedTranscript();
+        if (liveCombined) {
+          callbacks.onInterim?.(liveCombined);
         }
       };
 
-      recognition.onerror = (event) => {
-        hadError = true;
+      rec.onerror = (event) => {
+        // In manualStop mode, natural thinking pauses can emit 'no-speech' or 'aborted' before auto-restart
+        if (manualStop && !userRequestedStop && !userAborted && event.error === 'no-speech') {
+          return;
+        }
+        if (userAborted && event.error === 'aborted') {
+          return;
+        }
+        fatalError = true;
         const effectiveCode =
           (event.error === 'not-allowed' || event.error === 'service-not-allowed') &&
           isRunningInIframe()
@@ -527,24 +590,64 @@ export function startSpanishRecognition(callbacks: SttCallbacks): SttController 
         callbacks.onError?.(translateSttError(effectiveCode), effectiveCode);
       };
 
-      recognition.onend = () => {
-        const combined = (finalTranscript || latestInterim).trim();
-        if (!hadError && combined) {
-          callbacks.onFinal?.(combined);
-        } else if (!hadError && !combined) {
-          callbacks.onError?.(translateSttError('no-speech'), 'no-speech');
+      rec.onend = () => {
+        recognition = null;
+        if (userAborted || fatalError) {
+          clearRestartTimer();
+          callbacks.onEnd?.();
+          return;
         }
-        callbacks.onEnd?.();
+
+        // Preserve everything spoken in this segment
+        const segmentText = (sessionFinal || sessionInterim).trim();
+        if (segmentText) {
+          accumulatedFinals = [accumulatedFinals, segmentText]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+        sessionFinal = '';
+        sessionInterim = '';
+
+        // If manualStop is enabled and the user has NOT clicked Stop yet, keep the mic alive!
+        if (manualStop && !userRequestedStop) {
+          clearRestartTimer();
+          restartTimer = window.setTimeout(() => {
+            if (!userRequestedStop && !userAborted && !fatalError) {
+              launchInstance();
+            }
+          }, 120);
+          return;
+        }
+
+        finalizeAndEnd();
       };
 
-      recognition.start();
+      rec.start();
     } catch {
+      fatalError = true;
       callbacks.onError?.(
         translateSttError(isRunningInIframe() ? 'iframe-blocked' : 'start-failed'),
         isRunningInIframe() ? 'iframe-blocked' : 'start-failed'
       );
       callbacks.onEnd?.();
     }
+  };
+
+  void (async () => {
+    const micCheck = await ensureMicrophoneAccess();
+    if (userAborted || userRequestedStop) return;
+
+    if (!micCheck.ok) {
+      fatalError = true;
+      const code = micCheck.code ?? 'not-allowed';
+      callbacks.onError?.(translateSttError(code), code);
+      callbacks.onEnd?.();
+      return;
+    }
+
+    launchInstance();
   })();
 
   return controller;

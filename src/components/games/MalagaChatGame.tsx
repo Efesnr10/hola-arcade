@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -7,10 +8,11 @@ import {
   ListFilter,
   MapPin,
   Mic,
-  MicOff,
+  RotateCcw,
   Send,
   Shuffle,
   Sparkles,
+  Square,
   Turtle,
   Volume2,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ import {
   type SttController,
 } from '../../utils/speech';
 import { evaluatePronunciation } from '../../utils/textCompare';
+import { evaluateSpanishReplyCoherence } from '../../utils/translator';
 import { SessionHeader } from '../common/SessionHeader';
 
 interface ChatHistoryMessage {
@@ -42,6 +45,28 @@ interface ChatHistoryMessage {
   tr?: string;
   pronunciationScore?: number;
 }
+
+interface ClarificationNotice {
+  promptEs: string;
+  promptTr: string;
+  userSaid: string;
+  reasonTr: string;
+}
+
+const CLARIFICATION_PROMPTS: { es: string; tr: string }[] = [
+  {
+    es: 'Perdona, no te he entendido bien. ¿Puedes repetirme tu respuesta en español?',
+    tr: 'Kusura bakma, seni tam anlayamadım. Cevabını İspanyolca tekrar edebilir misin?',
+  },
+  {
+    es: 'Mmm, creo que no entendí esa respuesta. ¿Me lo puedes decir otra vez en español?',
+    tr: 'Mmm, sanırım bu cevabı anlayamadım. Bana İspanyolca bir kez daha söyleyebilir misin?',
+  },
+  {
+    es: 'Disculpa, con el ambiente de la calle no te entendí bien. ¿Puedes responderme de nuevo en español?',
+    tr: 'Affedersin, sokak gürültüsünden tam anlayamadım. Tekrar İspanyolca cevap verebilir misin?',
+  },
+];
 
 function pickInitialScenario(
   preferredLevel: Level,
@@ -96,12 +121,16 @@ export function MalagaChatGame() {
   const [turnIndex, setTurnIndex] = useState(0);
   const [phase, setPhase] = useState<'asking' | 'reacting' | 'finished'>('asking');
   const [activeReaction, setActiveReaction] = useState<{ es: string; tr: string } | null>(null);
+  const [clarification, setClarification] = useState<ClarificationNotice | null>(null);
+  const [clarificationCount, setClarificationCount] = useState(0);
   const [messages, setMessages] = useState<ChatHistoryMessage[]>([]);
 
   const [showTranslation, setShowTranslation] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [interimText, setInterimText] = useState('');
+  /** Captured voice draft shown after user manually stops the mic, so they can review or redo before sending */
+  const [pendingVoiceDraft, setPendingVoiceDraft] = useState<string | null>(null);
   const [sttError, setSttError] = useState<string | null>(null);
   const [lastSpeechEval, setLastSpeechEval] = useState<PronunciationEvaluation | null>(null);
 
@@ -112,6 +141,7 @@ export function MalagaChatGame() {
 
   const recognitionRef = useRef<SttController | null>(null);
   const customInputRef = useRef<HTMLInputElement | null>(null);
+  const awardedTurnIdsRef = useRef<Set<string>>(new Set());
   const sttSupported = useMemo(() => isSttSupported(), []);
 
   const character = MALAGA_CHARACTERS[scenario.characterId];
@@ -123,9 +153,11 @@ export function MalagaChatGame() {
       ? { es: scenario.closingEs, tr: scenario.closingTr }
       : phase === 'reacting' && activeReaction
         ? activeReaction
-        : currentTurn
-          ? { es: currentTurn.speakerEs, tr: currentTurn.speakerTr }
-          : { es: scenario.closingEs, tr: scenario.closingTr };
+        : clarification
+          ? { es: clarification.promptEs, tr: clarification.promptTr }
+          : currentTurn
+            ? { es: currentTurn.speakerEs, tr: currentTurn.speakerTr }
+            : { es: scenario.closingEs, tr: scenario.closingTr };
 
   const speakLine = useCallback(
     (text: string, rate: 1 | 0.7 = 1) => {
@@ -141,7 +173,7 @@ export function MalagaChatGame() {
     [progress.settings.ttsEngine]
   );
 
-  // Auto-play the local character's current line when turn or phase updates
+  // Auto-play the local character's current line when turn, phase, or clarification updates
   useEffect(() => {
     const line = activeSpeakerLine.es;
     if (!line) return;
@@ -165,14 +197,18 @@ export function MalagaChatGame() {
     recognitionRef.current?.abort();
     stopSpeaking();
     soundEngine.playClick();
+    awardedTurnIdsRef.current = new Set();
     setScenario(nextScenario);
     setShowPicker(false);
     setTurnIndex(0);
     setPhase('asking');
     setActiveReaction(null);
+    setClarification(null);
+    setClarificationCount(0);
     setMessages([]);
     setIsListening(false);
     setInterimText('');
+    setPendingVoiceDraft(null);
     setSttError(null);
     setLastSpeechEval(null);
     setCustomReply('');
@@ -189,12 +225,19 @@ export function MalagaChatGame() {
     if (!currentTurn || phase !== 'asking') return;
     recognitionRef.current?.abort();
     setIsListening(false);
+    setPendingVoiceDraft(null);
+    setClarification(null);
 
-    const gained = pronunciationScore !== undefined && pronunciationScore >= 75 ? 20 : 15;
     soundEngine.playCorrect();
-    awardXp(gained, 'pronunciation_arena', true);
-    setSessionXp((x) => x + gained);
-    setTurnsSpokenCount((n) => n + 1);
+
+    // Prevent XP farming if user clicks "Tekrar Söyle" on the same turn
+    if (!awardedTurnIdsRef.current.has(currentTurn.id)) {
+      awardedTurnIdsRef.current.add(currentTurn.id);
+      const gained = pronunciationScore !== undefined && pronunciationScore >= 75 ? 20 : 15;
+      awardXp(gained, 'pronunciation_arena', true);
+      setSessionXp((x) => x + gained);
+      setTurnsSpokenCount((n) => n + 1);
+    }
 
     setMessages((prev) => [
       ...prev,
@@ -228,12 +271,26 @@ export function MalagaChatGame() {
     );
   };
 
-  const handleSpokenTranscript = (transcript: string) => {
+  const triggerClarification = (userSaid: string, reasonTr: string) => {
+    soundEngine.playWrong();
+    const prompt = CLARIFICATION_PROMPTS[clarificationCount % CLARIFICATION_PROMPTS.length];
+    setClarificationCount((c) => c + 1);
+    setPendingVoiceDraft(null);
+    setLastSpeechEval(null);
+    setClarification({
+      promptEs: prompt.es,
+      promptTr: prompt.tr,
+      userSaid,
+      reasonTr,
+    });
+  };
+
+  /** Evaluates spoken or custom-typed Spanish reply; rejects gibberish/non-Spanish & re-asks */
+  const evaluateAndSubmitFreeOrSpoken = (rawText: string, mode: 'voice' | 'typed') => {
     if (!currentTurn || phase !== 'asking') return;
-    const cleaned = transcript.trim();
+    const cleaned = rawText.trim();
     if (!cleaned) return;
 
-    // Match user's speech against the 3 natural options to pick the best branching reaction
     let bestOption = currentTurn.options[0];
     let bestEval = evaluatePronunciation(bestOption.es, cleaned);
 
@@ -245,42 +302,65 @@ export function MalagaChatGame() {
       }
     }
 
-    setLastSpeechEval(bestEval);
+    const coherence = evaluateSpanishReplyCoherence(
+      cleaned,
+      [currentTurn.speakerEs, ...currentTurn.options.map((o) => o.es)],
+      bestEval.score
+    );
 
-    if (bestEval.score >= 55) {
-      handleSelectOption(bestOption, bestEval.score);
+    if (!coherence.valid) {
+      triggerClarification(
+        cleaned,
+        coherence.hintTr ?? 'Anlamlı bir İspanyolca cevap algılanamadı. Tekrar dener misin?'
+      );
+      return;
+    }
+
+    if (mode === 'voice') {
+      setLastSpeechEval(bestEval);
+      if (bestEval.score >= 55) {
+        handleSelectOption(bestOption, bestEval.score);
+      } else {
+        const wordsCount = cleaned.split(/\s+/).filter(Boolean).length;
+        const freeScore = Math.min(92, Math.max(70, 62 + wordsCount * 5));
+        commitUserReply(
+          cleaned,
+          'Serbest İspanyolca yanıtın',
+          { es: bestOption.reactionEs, tr: bestOption.reactionTr },
+          freeScore
+        );
+      }
     } else {
-      // Accept free-form Spanish speech warmly and branch using the first natural reaction
-      const wordsCount = cleaned.split(/\s+/).filter(Boolean).length;
-      const freeScore = Math.min(92, Math.max(68, 60 + wordsCount * 6));
+      setLastSpeechEval(null);
       commitUserReply(
         cleaned,
-        'Serbest İspanyolca yanıtın',
-        { es: bestOption.reactionEs, tr: bestOption.reactionTr },
-        freeScore
+        'Yazılı İspanyolca yanıtın',
+        { es: bestOption.reactionEs, tr: bestOption.reactionTr }
       );
     }
   };
 
-  const handleToggleMic = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
+  const startVoiceRecording = () => {
+    recognitionRef.current?.abort();
     stopSpeaking();
     setSttError(null);
     setInterimText('');
+    setPendingVoiceDraft(null);
     setLastSpeechEval(null);
 
     const controller = startSpanishRecognition({
+      manualStop: true,
       onStart: () => {
         setIsListening(true);
         soundEngine.playClick();
       },
       onInterim: (txt) => setInterimText(txt),
       onFinal: (finalText) => {
-        handleSpokenTranscript(finalText);
+        const trimmed = finalText.trim();
+        if (trimmed) {
+          setPendingVoiceDraft(trimmed);
+          setInterimText(trimmed);
+        }
       },
       onError: (msg, code) => {
         setSttError(msg);
@@ -296,26 +376,46 @@ export function MalagaChatGame() {
     recognitionRef.current = controller;
   };
 
+  const handleToggleMic = () => {
+    if (isListening) {
+      soundEngine.playClick();
+      recognitionRef.current?.stop();
+      return;
+    }
+    startVoiceRecording();
+  };
+
+  /** Discards current live recording or draft and starts fresh immediately */
+  const handleRestartRecording = () => {
+    soundEngine.playClick();
+    recognitionRef.current?.abort();
+    setIsListening(false);
+    setInterimText('');
+    setPendingVoiceDraft(null);
+    window.setTimeout(() => {
+      startVoiceRecording();
+    }, 100);
+  };
+
+  /** Rewinds the current turn from 'reacting' back to 'asking' if user didn't like their answer */
+  const handleRedoCurrentTurn = () => {
+    if (!currentTurn || phase !== 'reacting') return;
+    stopSpeaking();
+    soundEngine.playClick();
+    setPhase('asking');
+    setActiveReaction(null);
+    setLastSpeechEval(null);
+    setPendingVoiceDraft(null);
+    setInterimText('');
+    setClarification(null);
+    // Remove the last local + user pair from the recent chat history
+    setMessages((prev) => prev.slice(0, Math.max(0, prev.length - 2)));
+  };
+
   const handleCustomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentTurn || !customReply.trim() || phase !== 'asking') return;
-    const text = customReply.trim();
-
-    let bestOption = currentTurn.options[0];
-    let bestScore = evaluatePronunciation(bestOption.es, text).score;
-    for (const opt of currentTurn.options.slice(1)) {
-      const sc = evaluatePronunciation(opt.es, text).score;
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestOption = opt;
-      }
-    }
-
-    commitUserReply(
-      text,
-      'Yazılı İspanyolca yanıtın',
-      { es: bestOption.reactionEs, tr: bestOption.reactionTr }
-    );
+    evaluateAndSubmitFreeOrSpoken(customReply.trim(), 'typed');
   };
 
   const insertSpecialChar = (char: string) => {
@@ -351,6 +451,8 @@ export function MalagaChatGame() {
 
     setLastSpeechEval(null);
     setActiveReaction(null);
+    setClarification(null);
+    setPendingVoiceDraft(null);
 
     if (turnIndex + 1 < scenario.turns.length) {
       setTurnIndex((t) => t + 1);
@@ -561,7 +663,13 @@ export function MalagaChatGame() {
               </span>
             </div>
 
-            <div className="rounded-2xl border border-white/20 bg-white/95 p-3.5 text-[#251A14] shadow-xl backdrop-blur-md sm:p-4">
+            <div
+              className={`rounded-2xl border p-3.5 shadow-xl backdrop-blur-md sm:p-4 ${
+                clarification
+                  ? 'animate-shake border-[#F5B700] bg-[#FFFBEB]/98 text-[#251A14]'
+                  : 'border-white/20 bg-white/95 text-[#251A14]'
+              }`}
+            >
               <p
                 id="malaga-active-speech-es"
                 className="font-display text-base font-bold leading-snug sm:text-lg"
@@ -572,6 +680,22 @@ export function MalagaChatGame() {
                 <p className="mt-1 text-xs font-semibold text-[#6B5B53] sm:text-sm">
                   🇹🇷 {activeSpeakerLine.tr}
                 </p>
+              )}
+              {/* When character asks again due to unclear reply, remind the original question cleanly */}
+              {clarification && currentTurn && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E85D3F]/20 pt-2 text-xs">
+                  <span className="font-bold text-[#B83C22]">
+                    🔁 Soru: “{currentTurn.speakerEs}”
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => speakLine(currentTurn.speakerEs, 1)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#E85D3F]/15 px-2 py-0.5 font-extrabold text-[#B83C22] hover:bg-[#E85D3F]/25"
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    <span>Soruyu Dinle</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -591,7 +715,7 @@ export function MalagaChatGame() {
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs font-semibold ${
                       msg.sender === 'user'
                         ? 'bg-[#14A3A8] text-white'
-                        : 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-warm)]'
+                        : 'border border-[var(--border-warm)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
                     }`}
                   >
                     <p className="font-bold">{msg.es}</p>
@@ -606,12 +730,31 @@ export function MalagaChatGame() {
             </div>
           )}
 
-          {/* PHASE: ASKING — User Speaks or Chooses Reply */}
+          {/* PHASE: ASKING — User Speaks (Manual Stop) or Chooses Reply */}
           {phase === 'asking' && currentTurn && (
             <div className="space-y-4">
+              {/* Clarification Alert when character received meaningless/non-Spanish reply */}
+              {clarification && (
+                <div
+                  id="malaga-clarification-banner"
+                  role="alert"
+                  className="animate-pop-in flex items-start gap-2.5 rounded-2xl border-2 border-[#E08E00] bg-[#F5B700]/15 p-3.5 text-xs font-bold text-[#78350F] dark:text-[#FDE68A]"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+                  <div className="space-y-1">
+                    <p>
+                      {character.name} şunu anlayamadı:{' '}
+                      <span className="italic">“{clarification.userSaid}”</span>
+                    </p>
+                    <p className="font-semibold">{clarification.reasonTr}</p>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F5B700]/14 px-4 py-2.5 text-xs font-bold text-[#92400E] dark:text-[#FDE68A]">
                 <span>💡 İpucu: {currentTurn.tipTr}</span>
                 <button
+                  id="malaga-toggle-custom-btn"
                   type="button"
                   onClick={() => setShowCustomInput((v) => !v)}
                   className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-extrabold text-[#251A14] transition hover:bg-white"
@@ -621,35 +764,107 @@ export function MalagaChatGame() {
                 </button>
               </div>
 
-              {/* Primary Voice Speaking CTA */}
-              <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-[#E85D3F]/45 bg-[#E85D3F]/6 p-4 text-center sm:flex-row sm:text-left">
-                <button
-                  id="malaga-mic-btn"
-                  type="button"
-                  disabled={!sttSupported}
-                  onClick={handleToggleMic}
-                  style={{ ['--btn-shadow' as string]: isListening ? '#991B1B' : '#B83C22' }}
-                  className={`arcade-btn flex shrink-0 items-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-extrabold text-white disabled:opacity-50 ${
-                    isListening ? 'animate-pulse bg-[#DC3B4B]' : 'bg-[#E85D3F]'
-                  }`}
-                >
-                  {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                  <span>{isListening ? 'Dinliyorum... Durdur' : 'Mikrofonla İspanyolca Yanıtla'}</span>
-                </button>
-                <div className="flex-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                  {isListening ? (
-                    <p className="font-bold text-[#E85D3F]">
-                      🎙️ {interimText || 'Aşağıdaki cevaplardan birini veya kendi cümleni söyle...'}
-                    </p>
-                  ) : sttError ? (
-                    <p className="text-[#DC3B4B]">{sttError}</p>
-                  ) : (
-                    <p>
-                      Konuşarak pratik yap! Aşağıdaki doğal cevaplardan birini sesli okuyabilir, kendi
-                      cümlelerini söyleyebilir ya da doğrudan bir karta tıklayarak sohbeti sürdürebilirsin.
-                    </p>
-                  )}
+              {/* Primary Voice Speaking CTA with Manual Stop & Redo */}
+              <div className="space-y-3 rounded-2xl border-2 border-dashed border-[#E85D3F]/45 bg-[#E85D3F]/6 p-4">
+                <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      id="malaga-mic-btn"
+                      type="button"
+                      disabled={!sttSupported}
+                      onClick={handleToggleMic}
+                      style={{ ['--btn-shadow' as string]: isListening ? '#991B1B' : '#B83C22' }}
+                      className={`arcade-btn flex shrink-0 items-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-extrabold text-white disabled:opacity-50 ${
+                        isListening ? 'animate-pulse bg-[#DC3B4B]' : 'bg-[#E85D3F]'
+                      }`}
+                    >
+                      {isListening ? (
+                        <>
+                          <Square className="h-4 w-4 fill-current" />
+                          <span>Konuşmayı Bitir</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="h-5 w-5" />
+                          <span>Mikrofonu Aç & Konuş</span>
+                        </>
+                      )}
+                    </button>
+
+                    {isListening && (
+                      <button
+                        id="malaga-restart-mic-btn"
+                        type="button"
+                        onClick={handleRestartRecording}
+                        className="flex items-center gap-1.5 rounded-2xl border-2 border-[var(--border-warm)] bg-[var(--bg-surface)] px-3.5 py-3 text-xs font-extrabold text-[var(--ink-primary)] transition hover:border-[#E85D3F]"
+                        title="Beğenmediysen silip baştan söyle"
+                      >
+                        <RotateCcw className="h-4 w-4 text-[#E85D3F]" />
+                        <span>Baştan Söyle</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                    {isListening ? (
+                      <div className="space-y-1">
+                        <p className="font-extrabold text-[#DC3B4B]">
+                          🎙️ Mikrofon açık — duraksasan bile kesilmez, bitirince “Konuşmayı Bitir”e bas!
+                        </p>
+                        {interimText && (
+                          <p className="rounded-xl bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-bold text-[var(--ink-primary)]">
+                            “{interimText}”
+                          </p>
+                        )}
+                      </div>
+                    ) : sttError ? (
+                      <p className="text-[#DC3B4B]">{sttError}</p>
+                    ) : (
+                      <p>
+                        Mikrofonu aç, acele etmeden duraksayarak İspanyolca yanıtla. Sen{' '}
+                        <strong>“Konuşmayı Bitir”</strong>e basana kadar kayıt kapanmaz!
+                      </p>
+                    )}
+                  </div>
                 </div>
+
+                {/* Captured Voice Draft Preview: Send OR Redo if user didn't like how they sounded */}
+                {!isListening && pendingVoiceDraft && (
+                  <div
+                    id="malaga-voice-draft-box"
+                    className="animate-pop-in space-y-3 rounded-2xl border-2 border-[#14A3A8]/50 bg-[var(--bg-surface)] p-4"
+                  >
+                    <div>
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#14A3A8]">
+                        🎙️ Algılanan Cevabın (Önizleme)
+                      </p>
+                      <p className="font-display mt-1 text-base font-bold text-[var(--ink-primary)]">
+                        “{pendingVoiceDraft}”
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        id="malaga-send-draft-btn"
+                        type="button"
+                        onClick={() => evaluateAndSubmitFreeOrSpoken(pendingVoiceDraft, 'voice')}
+                        style={{ ['--btn-shadow' as string]: '#16754D' }}
+                        className="arcade-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#22A06B] px-4 py-2.5 text-xs font-extrabold text-white"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Bu Cevabı Gönder</span>
+                      </button>
+                      <button
+                        id="malaga-retry-draft-btn"
+                        type="button"
+                        onClick={handleRestartRecording}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#E85D3F]/50 bg-[#E85D3F]/10 px-4 py-2.5 text-xs font-extrabold text-[#B83C22] transition hover:bg-[#E85D3F]/20 dark:text-[#FCA5A5]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Beğenmedim, Tekrar Söyle</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 3 Branching Natural Reply Options */}
@@ -659,10 +874,7 @@ export function MalagaChatGame() {
                 </p>
                 <div className="grid grid-cols-1 gap-2.5">
                   {currentTurn.options.map((opt, idx) => (
-                    <div
-                      key={opt.id}
-                      className="flex items-stretch gap-2"
-                    >
+                    <div key={opt.id} className="flex items-stretch gap-2">
                       <button
                         id={`malaga-option-${idx}`}
                         type="button"
@@ -709,6 +921,7 @@ export function MalagaChatGame() {
                       className="flex-1 rounded-xl border-2 border-[var(--border-warm)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] outline-none focus:border-[#14A3A8]"
                     />
                     <button
+                      id="malaga-custom-submit-btn"
                       type="submit"
                       disabled={!customReply.trim()}
                       className="flex items-center gap-1.5 rounded-xl bg-[#14A3A8] px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-45"
@@ -734,7 +947,7 @@ export function MalagaChatGame() {
             </div>
           )}
 
-          {/* PHASE: REACTING — Character Responds Before Next Question */}
+          {/* PHASE: REACTING — Character Responds + Redo Button if User Wants to Try Again */}
           {phase === 'reacting' && (
             <div className="animate-pop-in space-y-4">
               {lastSpeechEval && (
@@ -760,20 +973,31 @@ export function MalagaChatGame() {
                 </div>
               )}
 
-              <button
-                id="malaga-next-turn-btn"
-                type="button"
-                onClick={handleContinueAfterReaction}
-                style={{ ['--btn-shadow' as string]: '#0C7579' }}
-                className="arcade-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#14A3A8] px-5 py-3.5 text-sm font-extrabold text-white"
-              >
-                <span>
-                  {turnIndex + 1 < scenario.turns.length
-                    ? `${character.name}’nın Sıradaki Sorusuna Geç`
-                    : 'Sohbeti Tamamla & Ödülü Al'}
-                </span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <button
+                  id="malaga-redo-turn-btn"
+                  type="button"
+                  onClick={handleRedoCurrentTurn}
+                  className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[var(--border-warm)] bg-[var(--bg-subtle)] px-5 py-3.5 text-sm font-extrabold text-[var(--ink-primary)] transition hover:border-[#E85D3F] hover:text-[#E85D3F]"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Cevabımı Tekrar Söyle</span>
+                </button>
+                <button
+                  id="malaga-next-turn-btn"
+                  type="button"
+                  onClick={handleContinueAfterReaction}
+                  style={{ ['--btn-shadow' as string]: '#0C7579' }}
+                  className="arcade-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#14A3A8] px-5 py-3.5 text-sm font-extrabold text-white"
+                >
+                  <span>
+                    {turnIndex + 1 < scenario.turns.length
+                      ? `${character.name}’nın Sıradaki Sorusuna Geç`
+                      : 'Sohbeti Tamamla & Ödülü Al'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           )}
 

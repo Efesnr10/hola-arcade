@@ -64,7 +64,15 @@ for (const p of PLACEMENT_QUESTIONS) {
   if (p.audioText) add(p.audioText);
 }
 
-// 3. Málaga Street Conversations
+// 3. Málaga Street Conversations (including polite repeat/clarification lines)
+const CLARIFICATION_LINES = [
+  'Perdona, no te he entendido bien. ¿Puedes repetirme tu respuesta en español?',
+  'Mmm, creo que no entendí esa respuesta. ¿Me lo puedes decir otra vez en español?',
+  'Disculpa, con el ambiente de la calle no te entendí bien. ¿Puedes responderme de nuevo en español?',
+];
+for (const line of CLARIFICATION_LINES) {
+  add(line);
+}
 for (const sc of CONVERSATION_SCENARIOS) {
   add(sc.closingEs);
   for (const turn of sc.turns) {
