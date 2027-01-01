@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Languages,
   ListFilter,
   Shuffle,
   Sparkles,
@@ -22,6 +23,7 @@ import type { Level } from '../../types/game';
 import { soundEngine } from '../../utils/sound';
 import { speakSpanish, stopSpeaking } from '../../utils/speech';
 import { shuffleArray } from '../../utils/textCompare';
+import { sendToSpanishTranslator } from '../../utils/translator';
 import { SessionHeader } from '../common/SessionHeader';
 
 function pickInitialPassage(
@@ -523,15 +525,15 @@ export function ReadingLabGame() {
         </div>
       </article>
 
-      {/* Comprehension Questions */}
+      {/* Comprehension Questions (In Spanish!) */}
       <section className="arcade-card space-y-5 rounded-3xl p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-xl font-bold text-[var(--ink-primary)]">
-              Okuduğunu Anlama Soruları
+              Preguntas de comprensión · Anlama Soruları
             </h3>
             <p className="text-xs font-semibold text-[var(--ink-secondary)]">
-              Metne göre 4 soruyu yanıtla ve +35 XP tamamlama bonusu kazan!
+              Sorular ve seçenekler İspanyolca! Takıldığın ifadeyi sağdaki çeviri kutusuna tek tıkla gönderebilirsin.
             </p>
           </div>
           <span className="rounded-xl bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-extrabold text-[var(--ink-primary)]">
@@ -550,9 +552,44 @@ export function ReadingLabGame() {
                 key={q.id}
                 className="rounded-2xl border-2 border-[var(--border-warm)] bg-[var(--bg-subtle)] p-4"
               >
-                <p className="font-display text-sm font-bold text-[var(--ink-primary)] sm:text-base">
-                  {qIdx + 1}. {q.promptTr}
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p
+                    id={`reading-q${qIdx}-prompt`}
+                    className="font-display flex-1 text-sm font-bold text-[var(--ink-primary)] sm:text-base"
+                  >
+                    {qIdx + 1}. {q.promptEs}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopReadAlong();
+                        speakSpanish(q.promptEs, {
+                          rate: 1,
+                          engine: progress.settings.ttsEngine ?? 'auto',
+                        });
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] text-[#14A3A8] transition hover:border-[#14A3A8]"
+                      title="Soruyu İspanyolca dinle"
+                      aria-label={`Soruyu dinle: ${q.promptEs}`}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      id={`reading-q${qIdx}-translate-btn`}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        sendToSpanishTranslator(q.promptEs);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--ink-secondary)] transition hover:border-[#E85D3F] hover:text-[#E85D3F]"
+                      title="Soruyu sağdaki çeviri kutusunda Türkçeye çevir"
+                    >
+                      <Languages className="h-3.5 w-3.5" />
+                      <span>Çevir</span>
+                    </button>
+                  </div>
+                </div>
 
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {opts.map((opt, oIdx) => {

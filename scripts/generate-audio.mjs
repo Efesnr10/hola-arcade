@@ -76,7 +76,7 @@ for (const sc of CONVERSATION_SCENARIOS) {
   }
 }
 
-// 4. Reading Lab (per paragraph + glossary words + title)
+// 4. Reading Lab (per paragraph + glossary words + title + Spanish questions)
 for (const passage of READING_PASSAGES) {
   add(passage.titleEs);
   for (const para of passage.paragraphsEs) {
@@ -84,6 +84,9 @@ for (const passage of READING_PASSAGES) {
   }
   for (const g of passage.glossary) {
     add(g.word);
+  }
+  for (const q of passage.questions) {
+    add(q.promptEs);
   }
 }
 

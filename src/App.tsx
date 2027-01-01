@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { BadgesModal } from './components/common/BadgesModal';
 import { ConfettiBurst } from './components/common/ConfettiBurst';
 import { InstallAppModal } from './components/common/InstallAppModal';
 import { NoHeartsModal } from './components/common/NoHeartsModal';
+import { SpanishTranslatorDock } from './components/common/SpanishTranslatorDock';
 import { StreakModal } from './components/common/StreakModal';
 import { ToastBanner } from './components/common/ToastBanner';
 import { TopHUD } from './components/common/TopHUD';
@@ -22,23 +24,34 @@ import { GameProvider, useGame } from './context/GameContext';
 
 function ArcadeShell() {
   const { activeView, confettiTrigger } = useGame();
+  const [translatorOpen, setTranslatorOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
 
   return (
     <div className="min-h-screen pb-14">
       <TopHUD />
 
-      {activeView === 'home' && <HomeHub />}
-      {activeView === 'placement_exam' && <PlacementExamView />}
-      {activeView === 'match_rush' && <MatchRushGame />}
-      {activeView === 'audio_detective' && <AudioDetectiveGame />}
-      {activeView === 'pronunciation_arena' && <PronunciationArenaGame />}
-      {activeView === 'grammar_lab' && <GrammarLabGame />}
-      {activeView === 'accent_master' && <AccentMasterGame />}
-      {activeView === 'daily_mix' && <DailyMixGame />}
-      {activeView === 'mistake_notebook' && <MistakeNotebookView />}
-      {activeView === 'malaga_chat' && <MalagaChatGame />}
-      {activeView === 'reading_lab' && <ReadingLabGame />}
-      {activeView === 'course_path' && <CoursePathView />}
+      <div
+        className={`transition-[padding] duration-300 ${
+          translatorOpen ? 'lg:pr-[332px]' : ''
+        }`}
+      >
+        {activeView === 'home' && <HomeHub />}
+        {activeView === 'placement_exam' && <PlacementExamView />}
+        {activeView === 'match_rush' && <MatchRushGame />}
+        {activeView === 'audio_detective' && <AudioDetectiveGame />}
+        {activeView === 'pronunciation_arena' && <PronunciationArenaGame />}
+        {activeView === 'grammar_lab' && <GrammarLabGame />}
+        {activeView === 'accent_master' && <AccentMasterGame />}
+        {activeView === 'daily_mix' && <DailyMixGame />}
+        {activeView === 'mistake_notebook' && <MistakeNotebookView />}
+        {activeView === 'malaga_chat' && <MalagaChatGame />}
+        {activeView === 'reading_lab' && <ReadingLabGame />}
+        {activeView === 'course_path' && <CoursePathView />}
+      </div>
+
+      <SpanishTranslatorDock isOpen={translatorOpen} onToggle={setTranslatorOpen} />
 
       <ConfettiBurst trigger={confettiTrigger} />
       <BadgesModal />
